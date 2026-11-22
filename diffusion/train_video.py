@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import time
 
 import torch
@@ -41,8 +42,53 @@ from .edm_video import VideoEDMLoss, VideoPrecond
 from .ema import EMA
 from .networks_video import (attention_levels, build_video_unet, video_in_channels,
                              video_label_dim)
-from .train import lr_at, save_ckpt
+from .train import lr_at
+from .train import save_ckpt as _save_ckpt
 from .utils import CSVLogger, cleanup_ddp, is_main, seed_everything, setup_ddp
+
+
+def save_ckpt(state, path: str) -> bool:
+    """``train.save_ckpt`` that can not take the run down. True if it wrote.
+
+    ``train.save_ckpt`` retries and then shrugs off ``OSError``, but a FULL DISK
+    does not surface as one: ``torch.save`` raises ``RuntimeError`` ("[enforce
+    fail at inline_container.cc] . unexpected pos ..."). On 2026-11-21 that
+    killed both experts of a 7-day reservation at their first validation round
+    -- the snapshot and best.pt had just filled a 34 GB root volume -- and the
+    GPUs sat idle for 37 hours. A checkpoint that cannot be written must cost
+    that checkpoint, not the run: the previous ``ckpt.pt`` is still intact
+    (the write is tmp-then-rename), and the next attempt may find room.
+    """
+    try:
+        _save_ckpt(state, path)
+        return True
+    except Exception as e:                      # noqa: BLE001 -- see docstring
+        try:
+            os.remove(path + ".tmp")            # do not leave a partial file eating the disk
+        except OSError:
+            pass
+        try:
+            free = f"{shutil.disk_usage(os.path.dirname(path) or '.').free / 2 ** 30:.1f} GiB free there"
+        except OSError:
+            free = "free space unknown"
+        print(f"[ckpt] WARNING: could NOT write {path}: {type(e).__name__}: "
+              f"{str(e)[:160]} ({free}). Training continues WITHOUT this "
+              "checkpoint; free disk space or move `out`.", flush=True)
+        return False
+
+
+def ckpt_disk_need(n_params: int, steps: int, val_every: int, start_step: int = 0,
+                   validating: bool = True) -> tuple[float, int]:
+    """``(GiB per checkpoint, files still to be written)`` for a run.
+
+    A checkpoint holds the weights, the EMA and Adam's two moments, all float32:
+    16 bytes per parameter. Still to come are one snapshot per remaining
+    validation round, plus ``ckpt.pt``, its ``.tmp`` twin while it is being
+    replaced, and ``best.pt``.
+    """
+    per = n_params * 16 / 2 ** 30
+    rounds = (steps // val_every - start_step // val_every) if (validating and val_every > 0) else 0
+    return per, rounds + 3
 
 
 def build_video_precond(cfg: Config) -> VideoPrecond:
@@ -230,6 +276,25 @@ def main():
     elif os.path.exists(ckpt_path) and is_main():
         print(f"[warn] {ckpt_path} is empty; starting from step 0")
 
+    # Say up front whether the checkpoints this run will write fit on its disk.
+    if is_main():
+        per, n_files = ckpt_disk_need(sum(p.numel() for p in net.parameters()),
+                                      cfg.steps, cfg.val_every, start_step,
+                                      validating=val_loader is not None)
+        need = per * n_files
+        try:
+            free = shutil.disk_usage(cfg.out).free / 2 ** 30
+        except OSError:
+            free = float("nan")
+        print(f"[disk] checkpoints are {per:.2f} GiB each; up to {n_files} more files "
+              f"({n_files - 3} validation snapshots + ckpt.pt, its .tmp, best.pt) "
+              f"= {need:.0f} GiB; {free:.0f} GiB free at {cfg.out}", flush=True)
+        if free < need:
+            print(f"[disk] WARNING: {free:.0f} GiB free is LESS than the {need:.0f} GiB "
+                  "this run will write. When the disk fills, checkpoints stop being "
+                  "saved. Put `out` on a larger disk, or raise val_every (0 = no "
+                  "snapshots) to write fewer files.", flush=True)
+
     logger = CSVLogger(os.path.join(cfg.out, "log.csv")) if is_main() else None
 
     def batches():
@@ -373,6 +438,36 @@ def _selftest() -> None:
     assert len(p) == 1 and "tidal_epoch" in p[0], p
     assert _parse_set(["tidal_labels=[K1,O1,P1,Q1,M2,S2,N2,K2]"]) == {"tidal_labels": tides}
     print("[ok] --init-from compatibility check and --set parsing")
+
+    # a checkpoint write that fails must not raise -- including the RuntimeError
+    # torch.save throws on a full disk, which train.save_ckpt does not catch
+    import tempfile
+    d = tempfile.mkdtemp()
+    p = os.path.join(d, "ckpt.pt")
+    assert save_ckpt({"w": torch.zeros(8)}, p) and os.path.getsize(p) > 0
+    good = os.path.getsize(p)
+    real_save = torch.save
+
+    def full_disk(obj, f, *a, **k):
+        open(f, "wb").write(b"partial")          # what a failed write leaves behind
+        raise RuntimeError("[enforce fail at inline_container.cc:664] . unexpected pos 704 vs 598")
+    torch.save = full_disk
+    try:
+        assert save_ckpt({"w": torch.zeros(8)}, p) is False
+    finally:
+        torch.save = real_save
+    assert os.path.getsize(p) == good and not os.path.exists(p + ".tmp")
+    shutil.rmtree(d)
+    print("[ok] a full-disk checkpoint write warns, removes its partial file and "
+          "leaves the previous checkpoint intact")
+
+    # disk estimate: the tide_nt run (159,712,335 params, 208,334 steps, val every 10,000)
+    per, n = ckpt_disk_need(159_712_335, 208_334, 10_000)
+    assert abs(per - 2.38) < 0.01 and n == 23, (per, n)
+    assert ckpt_disk_need(159_712_335, 208_334, 10_000, start_step=90_000)[1] == 14
+    assert ckpt_disk_need(159_712_335, 208_334, 0)[1] == 3
+    print(f"[ok] disk estimate: {per:.2f} GiB per checkpoint, {n} files = "
+          f"{per * n:.0f} GiB for the full tide_nt schedule")
     print("train_video selftest passed")
 
 

@@ -189,6 +189,21 @@ still free.
 Host RAM is per rank and per variable (9.4 GB for each hourly gulfstream
 variable), independent of the number of frames.
 
+### Disk space for checkpoints
+
+A checkpoint (weights, EMA, optimiser) is 16 bytes per parameter: 2.4 GiB for
+the template network. A run writes `ckpt.pt`, a `.tmp` twin while replacing it,
+`best.pt`, and one snapshot per validation round -- about 55 GiB for the full
+208,334-step schedule with `val_every: 10000`. Put `OUT_DIR` on a disk with
+that much room; on AWS that is an instance-store or EBS volume, NOT the root
+volume. The trainer prints the requirement and the free space at startup
+(`[disk] ...`) and warns when it will not fit.
+
+On 2026-11-21 two runs wrote to a 34 GB root volume, filled it at the first
+validation round and died there. Since then a checkpoint that cannot be written
+is skipped with a `[ckpt] WARNING` and training continues; the previous
+`ckpt.pt` is never damaged.
+
 ### Fine-tuning at another patch size
 
 ```bash
