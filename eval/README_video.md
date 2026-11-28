@@ -136,8 +136,9 @@ bootstrap interval is the noise estimate.
 `eval.expert_seam` is separate from sampling: it noises real windows and asks
 both experts at every sigma. Where the two error curves cross is where the
 switch belongs. On training-period windows, and on validation windows with the
-year fraction clamped, the step-90,000 pair crosses at sigma 1.0 to 1.3 (the
-small expert is 13 to 30 % better across the overlap); without the clamp the
+year fraction clamped, the step-90,000 pair crosses at sigma 1.0 to 1.3 (across
+the overlap the small expert's error is 13 to 29 % lower on training windows
+and 1 to 20 % lower on clamped validation windows); without the clamp the
 validation windows put the crossing at 0.02, which is the label failure above.
 
 ## Driver
