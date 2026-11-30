@@ -123,8 +123,10 @@ bootstrap interval is the noise estimate.
 * **D(1 h)**: one minus the lag-1 correlation in a wavelength band. Above 1 =
   that scale changes too fast.
 * **flicker**, D(2 h) / D(1 h): 4 for smooth evolution, 1 for frame-to-frame
-  noise. Real `tau` is itself near 1 at 10-40 km (hourly grid-scale noise in
-  the forcing), so read it against the real column.
+  noise. Read it against the real column, which is 2 to 3.3 rather than 4.
+  Generated `tau` is near 1 where real `tau` is 2 to 3.3, but that band holds
+  at most 3 to 4 % of the `tau` variance and the forcing has no realistic
+  signal there; the `tau` deficit that matters is at 40 km and above.
 * **edge / middle frames**: RMS of the first and last frame against the others.
 * **EKE**: geostrophic (from the SSH channel) and ageostrophic (uag, vag)
   separately; with `ssh_nt` they are not two parts of one velocity.
