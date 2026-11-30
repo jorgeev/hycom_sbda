@@ -1,0 +1,64 @@
+# Observing system for the two-expert VIDEO prior (state channel `ssh_nt`), on
+# sequences of hourly frames: the store's own observation-like products as y,
+# truth = the hourly model state. Read by sda.case_video / sda.obs_video.
+#
+# `time:` says which frames a term sees (sda/obs_video.py):
+#   each      a snapshot on the hourly axis, one term per frame (default)
+#   day_mean  the mean of the 24 frames of a UTC day. The daily products of the
+#             store ARE that mean (checked 2026-11-28: sst_radiometer differs
+#             from it by 0.02 degC RMS, from the 12:00 frame by 0.11 degC), so
+#             on a 00:00-aligned sequence the operator is the product's own
+#             definition. The single-frame config (gs_store_obs.yaml) had to
+#             demean the L4 SST and carry 0.20 degC for the diurnal mismatch.
+#   span_mean the mean of all frames, for a product averaged over longer than
+#             the sequence (weekly).
+#
+# SSH. The state is `ssh_nt` (coherent tide removed). The AVISO-like product
+# is a daily mean, which holds no tide either. Both SSH products are anomalies
+# relative to their own reference level (`anomaly`, `demean`); the SWOT level
+# changes from pass to pass. `detide: true` would subtract the tide of the
+# hour (`ssh - ssh_nt` from the store) from the swath; it is OFF because it
+# changes nothing measurable on a 256 patch (truth misfit 0.0591 m with,
+# 0.0589 m without, six validation passes): the swath's misfit is a smooth,
+# pass-dependent field of 2 to 10 cm that no choice of hour removes, while its
+# small scales (below about 16 km) agree with the truth to 0.3 to 0.7 cm.
+#
+# `thin: auto` on the blurred products keeps one pixel per blur sigma: a field
+# blurred at 65 km over a 256 patch holds about 25 independent values, and the
+# likelihood would otherwise count its 34,000 pixels as independent.
+#
+# Error stds are physical and divided by the prior's per-channel std at
+# runtime. They are set a little above the truth's own misfit,
+# rms(y - A(truth)), which sda.case_video prints for every term. Measured on
+# three validation days (2017-05-27, 06-11, 06-28): sst_sat 0.035 degC,
+# ssh_swot 0.059 m, ssh_aviso 0.011 m, sst_l4 0.010 degC, sss_l4 0.011 psu.
+name: gs_video_obs
+defaults: {gamma: 0.1, border_px: auto, tide_vars: [ssh, ssh_nt]}
+terms:
+  # GOES-like SST under the real cloud mask, native resolution, every hour.
+  - {name: sst_sat,   var: sst,    kind: pointwise, time: each,
+     y_source: "store:sst_sat", mask: {source: store_finite, var: sst_sat}, noise_std: 0.05}
+  # SWOT-like swaths, about two passes a day.
+  - {name: ssh_swot,  var: ssh_nt, kind: pointwise, time: each, demean: true, anomaly: true,
+     detide: false, y_source: "store:ssha_swot",
+     mask: {source: store_finite, var: ssha_swot}, noise_std: 0.06}
+  # AVISO-like SSHA: 65 km Gaussian (36 px) of the daily-mean SSH.
+  - {name: ssh_aviso, var: ssh_nt, kind: blur, sigma_km: 65, time: day_mean, demean: true,
+     anomaly: true, thin: auto, y_source: "store:ssha_aviso", mask: {source: full},
+     noise_std: 0.015}
+  # OSTIA-like L4 SST: daily mean, sigma about 3 km.
+  - {name: sst_l4,    var: sst,    kind: blur, sigma_km: 3, time: day_mean, thin: auto,
+     y_source: "store:sst_radiometer", mask: {source: full}, noise_std: 0.02}
+  # CMEMS-like daily SSS at 51 km (28 px).
+  - {name: sss_l4,    var: sss,    kind: blur, sigma_km: 51, time: day_mean, thin: auto,
+     y_source: "store:sss_cmems", mask: {source: full}, noise_std: 0.015}
+  # Wind stress = the forcing, taken as known at every hour (as in
+  # gs_store_obs.yaml; GenDA treats ERA5 winds as fully observed).
+  - {name: tau_x,     var: tau_x,  kind: pointwise, time: each, y_source: truth,
+     mask: {source: full}, noise_std_norm: 1.0e-2}
+  - {name: tau_y,     var: tau_y,  kind: pointwise, time: each, y_source: truth,
+     mask: {source: full}, noise_std_norm: 1.0e-2}
+optional_terms:
+  # CATDS-like weekly SSS (Tuesdays 12:00), 51 km.
+  - {name: sss_week,  var: sss,    kind: blur, sigma_km: 51, time: span_mean, thin: auto,
+     y_source: "store:sss_sat", mask: {source: full}, noise_std: 0.03}
