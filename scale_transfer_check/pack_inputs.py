@@ -78,4 +78,5 @@ print("video:", x.shape, "starts", z["starts"].tolist(), "year fraction", float(
 np.savez(os.path.join(OUT, "inputs_video.npz"), x=np.nan_to_num(x), mask=z["mask"][0] > 0.5, hours=z["starts"],
          split=np.array([str(z["split"])] * x.shape[0]), time_unix=z["time_unix"], vars=str(z["vars"]), std=z["std"],
          labels=z["labels"], sod=z["sod"], doy=z["doy"], lon=z["lon"][0], source=json.dumps({"file": VID}))
+np.save(os.path.join(OUT, "lat_video.npy"), z["lat"][0])       # latitude of the frame, for tide_uv_compute.py
 print("wrote", OUT)

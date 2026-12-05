@@ -145,3 +145,47 @@ Band 140-250 km (mode-1 wave near 183 km; true amplitude 6.5 mm rms, travelling 
 Limits: 16 training-date windows; 6-frame fit (valid above ~120 km); one denoiser call, not a
 sampling run. Outputs: `tide_video.npz`, `tables_tide.txt`, `fig_tide_video.png` in the same
 analysis folder.
+
+## Tidal velocity through the video prior (`tide_uv_compute.py`, `tide_uv_analyse.py`)
+
+Same tiles, noise seeds and denoiser call as the sea-level run above, now for the semidiurnal
+amplitude of `uag` and `vag`, and for the agreement between the denoised velocity and the wave
+in the denoised sea level (linear-wave relations of `internal_tide_check/uv_analyse.py`). Run
+with `SPECS="tide_uv_video"` (needs `inputs/lat_video.npy`, written by `pack_inputs.py`), then
+`python scale_transfer_check/tide_uv_analyse.py $OUT`.
+
+Band 140-250 km, true amplitude 5.8 / 6.3 cm/s on both grids. Skill of the semidiurnal velocity:
+
+| sigma | native: noisy input | native: denoised | subsampled: noisy input | subsampled: denoised | sea level, native / subsampled |
+|---|---|---|---|---|---|
+| 0.2 | 0.995 | 0.996 | 0.98 | 0.98 | 0.87 / 0.64 |
+| 0.5 | 0.965 | 0.987 | 0.88 | 0.93 | 0.72 / 0.33 |
+| 1 | 0.86 | 0.95 | 0.54 | 0.87 | 0.17 / -0.17 |
+| 2 | 0.44 | 0.905 | -0.83 | 0.79 | -0.24 / -0.67 |
+| 5 | -2.5 | 0.83 | -11 | 0.68 | -0.90 / -1.3 |
+| 20 | -54 | 0.67 | -187 | 0.36 | -2.2 / -3.1 |
+
+- **The tidal velocity survives subsampling far better than sea level.** Up to sigma 0.5 the
+  skill stays at 0.93 or above on the subsampled grid; the amplitude is kept within 5 % and
+  the rotary ratio is unchanged (4.4-4.8, truth 4.7). The error is still 2 to 5 times the
+  native one (0.016 against 0.004 at sigma 0.2, 0.21 against 0.095 at sigma 2).
+- Below sigma 0.5 this says little about the prior: a 6 cm/s wave is far above 0.9-9 cm/s of
+  pixel noise once averaged over the band, and the fit on the noisy input alone already
+  gives 0.88-1.00. The prior matters from sigma 1 up, where it holds 0.79-0.95 against
+  -0.83 to 0.86 without it.
+- **On the subsampled grid velocity and sea level stop agreeing in amplitude**: the two-term
+  fit of the denoised velocity on the denoised sea level gives a, b = 1.3, 1.5 at sigma 0.1-0.2
+  (truth and native: 0.9-1.0), because the prior damps the wave in sea level by about 20 %
+  and leaves it in the velocity. Their coherence is not lower (0.64, truth 0.60).
+- At high noise the agreement fades on both grids (native a, b = 0.5 at sigma 5, 0.3 at 20):
+  the denoised sea level then carries semidiurnal-band content that has no velocity with it.
+- **At sigma 20, where the noise in this band is 55 times the signal, the native output still
+  has skill 0.67** (correlation 0.83; subsampled 0.36). A linear filter would give 0.02. The
+  windows are training dates, so the prior is supplying most of this velocity from its context
+  (date, tidal phase, longitude) and from what is left of the large scales, not from the
+  noisy velocity. Whether that holds on dates outside training has not been tested here.
+
+Limits: 16 training-date windows; for velocity the 6-frame fit also holds other fast
+ageostrophic motion (coherence with the own-sea-level prediction 0.58-0.60 on these tiles,
+rotary ratio 4.5; a 61 h fit gives 0.85 and 16); one denoiser call, not a sampling run.
+Outputs: `tide_uv_video.npz`, `tables_tide_uv.txt`, `fig_tide_uv_video.png`.
