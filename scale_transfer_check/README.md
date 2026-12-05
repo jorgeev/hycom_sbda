@@ -1,0 +1,106 @@
+# scale_transfer_check — do the current priors transfer to 2x-subsampled fields?
+
+Analysis code (2026-12-04). Idea under test: run SBDA on a ~930 km footprint by subsampling
+fields and observations 2x and reusing the existing priors, with no retraining. The priors have
+no input that tells them the grid spacing, so this only works if they denoise a subsampled
+field as well as a native one.
+
+## Method
+
+Real full frames, normalised at native resolution with each prior's own climatology and std,
+are cut into 256x256 tiles from the same 512x512 boxes (`tiles.py`):
+
+| variant | tile | footprint |
+|---|---|---|
+| `native` | the box's four quadrants | 466 km |
+| `mean2` | 2x2 block mean of the box | 931 km |
+| `skip2` | every second pixel of the box | 931 km |
+
+Each tile is noised at a ladder of sigmas and handed to the denoiser once (fp32, seeded noise):
+`MSE = mean (D(x0 + sigma*eps, sigma) - x0)^2` per channel.
+
+A raw error ratio is not interpretable, because subsampled tiles have other spectra. Each error
+is divided by a linear anchor computed from the tiles (orthonormal DCT, population spectrum `S`):
+
+- `E_match = mean_k S sigma^2 / (S + sigma^2)`: best DCT-diagonal filter knowing that population;
+- `A = E_match / MSE`: the prior's advantage over that filter;
+- `P = A_native / A_sub`: **transfer penalty** (1 = transfers perfectly);
+- `P_lin`: the same penalty for a linear prior that keeps the native spectrum.
+
+Decision rule, fixed before the run, for sigma 0.05 to 5: `P <= 1.25` on every channel means the
+shortcut is viable; `P >= 2` on sea level means it is not; in between is marginal.
+
+## Sample
+
+- Single-frame prior `prior_gulfstream_256_anneal_ft_hisig`, step 1,260,000, EMA: 8 training
+  hours and 8 validation hours, 6 boxes per frame (96 subsampled, 384 native tiles).
+- Two-expert video prior, step 90,000, EMA, switch at sigma 0.5: 16 training-date windows of
+  6 hourly frames, 6 boxes per window (96 subsampled, 384 native tiles).
+
+## Run
+
+Inputs are packed on-prem; the denoiser runs on a GPU (here RCC `leep_q`, because the on-prem
+A100s were busy); the analysis runs on-prem.
+
+```bash
+OUT=aws_runs/analysis/scale_transfer_2026-12-04
+python scale_transfer_check/pack_inputs.py $OUT/inputs          # inputs_single.npz, inputs_video.npz
+
+# on RCC, run root ~/scratch/hycom_sbda holding code/ ckpt/ cache/ inputs/ ref/ out/ logs/ venv/
+bash code/scale_transfer_check/rcc/setup_env.sh ~/scratch/hycom_sbda     # once (torch 2.8.0 cu128)
+sbatch --export=ALL,SPECS="smoke_single smoke_video" --time=00:15:00 code/scale_transfer_check/rcc/denoise.slurm
+sbatch --export=ALL,SPECS="single video" code/scale_transfer_check/rcc/denoise.slurm
+
+# back on-prem, with out/denoise_{single,video}.npz copied into $OUT
+python scale_transfer_check/denoise_analyse.py $OUT             # tables, fig_scale_transfer.png
+```
+
+The smoke specs compare the GPU output with a CPU reference computed on-prem
+(`denoise_compute.py ... --limit-boxes 1 --save-d --tag ref`); they agreed to 6e-4 relative.
+`specs/*.spec` hold the sigma ladder and options of each run.
+
+## Findings
+
+Both priors fail the rule on sea level, on every date set and with either way of subsampling.
+
+| prior, dates | sea-level penalty P (range over sigma 0.05-5) | other six channels |
+|---|---|---|
+| single-frame, training dates | 5.3 (3.5-8.0) | 1.39-1.55 |
+| single-frame, validation dates | 3.3 (2.4-4.2) | 1.13-1.40 |
+| video, training dates | 4.8 (2.7-9.0) | 1.55-1.76 |
+
+- **Sea level loses the prior's whole advantage.** On native tiles the single-frame prior is
+  2.7-3.8 times better than the matched linear filter (training dates) and the video prior
+  3.9-7.5 times. On subsampled tiles they are at 0.3-1.1 and 0.8-1.5: at or below a plain
+  linear filter. Raw error is 5-19 times the native error.
+- **It is worse than a wrong spectrum alone explains.** A linear prior that keeps the native
+  spectrum would pay 1.7-1.9 on sea level; the networks pay 3-5.
+- **The mechanism is over-smoothing.** At sigma 0.5 the denoised sea level keeps 18-44 %
+  (single-frame) and 19-64 % (video) of the true power at pixel wavelengths of 8-32 px, which
+  is 29-115 km on the subsampled grid; on native tiles it keeps 77-100 %.
+- **The other channels are marginal, not broken**: 1.1-1.8 on average. In the single-frame
+  prior only `tau_x` touches 2, at sigma 0.05; in the video prior several channels exceed 2
+  at sigma <= 0.5, where the small expert works (up to 3.7 for the wind stress).
+- **Block mean and every-second-pixel give the same answer** (sea level 5.3 vs 5.0, 3.3 vs 3.2,
+  4.8 vs 4.7).
+- In the video prior the small expert (sigma <= 0.5) is hit harder on sea level (5.9-9.0) than
+  the large one (2.7-4.0 at sigma 0.65-5); the step in the curves at 0.5-0.65 is the switch.
+
+So subsampling without retraining is not viable for anything that depends on sea level (SWOT,
+the internal tide). The modest penalties on the other channels suggest a short fine-tune on 2x
+filtered data is the cheap way to get the larger footprint; the no-retraining alternative is
+native-resolution denoising in overlapping tiles with the guidance on the full field.
+
+Checks: packed frames reproduce the saved eval patches (max difference 2.6e-6); GPU and CPU
+outputs agree to 6e-4; the native error of the single-frame prior, averaged over the training
+sigma distribution, is 0.20 on validation dates against a logged validation loss of 0.22-0.24;
+the video prior's native error at sigma 0.5 is 2.8e-3, in line with the 3.5e-3 of
+`eval/README_video.md`.
+
+Limits: one denoiser call is not a guided run; `P` assumes a retrained prior would keep the
+same advantage over the linear filter at the coarser scale; the anchors are spatial only, so
+they ignore what the video prior gains from time; the video prior was tested on training dates
+only; fp32 here, bf16 in the SBDA runs.
+
+Outputs (not in git): `aws_runs/analysis/scale_transfer_2026-12-04/` (`denoise_*.npz`,
+`tables.txt`, `fig_scale_transfer.png`, `inputs/`, `ref/`, job logs).
