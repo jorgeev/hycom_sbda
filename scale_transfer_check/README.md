@@ -179,13 +179,49 @@ Band 140-250 km, true amplitude 5.8 / 6.3 cm/s on both grids. Skill of the semid
   and leaves it in the velocity. Their coherence is not lower (0.64, truth 0.60).
 - At high noise the agreement fades on both grids (native a, b = 0.5 at sigma 5, 0.3 at 20):
   the denoised sea level then carries semidiurnal-band content that has no velocity with it.
-- **At sigma 20, where the noise in this band is 55 times the signal, the native output still
-  has skill 0.67** (correlation 0.83; subsampled 0.36). A linear filter would give 0.02. The
-  windows are training dates, so the prior is supplying most of this velocity from its context
-  (date, tidal phase, longitude) and from what is left of the large scales, not from the
-  noisy velocity. Whether that holds on dates outside training has not been tested here.
+- **At sigma 20 the native output still has skill 0.67** (correlation 0.83; subsampled 0.36),
+  where the same fit on the noisy input has noise 55 times the signal. That comparison
+  flatters the prior: the 6-frame fit is a poor estimator (its sine term is nearly a trend
+  over 6 h, so it amplifies noise), and the network uses the whole window. The validation
+  dates below show the skill is not recall of training dates.
 
 Limits: 16 training-date windows; for velocity the 6-frame fit also holds other fast
 ageostrophic motion (coherence with the own-sea-level prediction 0.58-0.60 on these tiles,
 rotary ratio 4.5; a 61 h fit gives 0.85 and 16); one denoiser call, not a sampling run.
 Outputs: `tide_uv_video.npz`, `tables_tide_uv.txt`, `fig_tide_uv_video.png`.
+
+
+## Training dates against validation dates (`pack_video.py`, `tide_val_compare.py`)
+
+Same two runs on the 16 validation-date full-frame windows (`real_val/samples_video_full.npz`,
+hours 3493-4228, packed with `pack_video.py`; specs `tide_video_val`, `tide_uv_video_val` with
+the year fraction clipped to 0.38 as the SBDA runs do, and `*_val_asis` with the true value
+0.40-0.48). `python scale_transfer_check/tide_val_compare.py $OUT` prints the tables and draws
+`fig_tide_train_val.png`. Band 140-250 km, native tiles, skill of the denoised window:
+
+| sigma | sea level: train | val, clipped | val, as is | velocity: train | val, clipped | val, as is |
+|---|---|---|---|---|---|---|
+| 0.1 | 0.94 | 0.91 | 0.44 | 1.00 | 1.00 | 1.00 |
+| 0.2 | 0.87 | 0.81 | -2.1 | 1.00 | 1.00 | 0.99 |
+| 0.5 | 0.72 | 0.61 | -8.2 | 0.99 | 0.98 | 0.86 |
+| 1 | 0.17 | 0.24 | 0.18 | 0.95 | 0.94 | 0.94 |
+| 5 | -0.90 | -0.88 | -0.91 | 0.83 | 0.82 | 0.82 |
+| 20 | -2.2 | -2.4 | -2.5 | 0.67 | 0.49 | 0.48 |
+
+- **The prior keeps the internal tide on dates it was not trained on.** With the year fraction
+  clipped, velocity skill is the same as on training dates up to sigma 5, and sea-level skill
+  is 0.03-0.11 lower under sigma 0.5 and the same above. The only clear loss is velocity at
+  sigma 20 (0.49 against 0.67).
+- So the missing tidal skill of the guided validation sequences
+  (`internal_tide_check/README.md`) is not the prior failing on unseen dates in a single
+  denoiser call. It has to come from the sampling: the observations carry little of the
+  tide, and the blended 24 h sequence does not keep it.
+- **Without the clip the small expert breaks on validation dates**: sea-level skill -2.1 at
+  sigma 0.2 and -8.2 at 0.5, worse than no denoising at 0.2, with amplitude 2-3 times too
+  large; velocity drops to 0.86 at 0.5. Above the switch (sigma > 0.5) nothing changes: the
+  large expert does not care.
+- The subsampled grid behaves the same way on validation dates (sea level 0.68 / 0.44 at sigma
+  0.2 / 0.5 against 0.64 / 0.33 on training dates; velocity 0.98 / 0.91 against 0.98 / 0.93).
+
+Limits: the validation windows are 49 h apart over 30 days, so they are less varied than the
+training ones (their spread between windows is narrow for that reason).

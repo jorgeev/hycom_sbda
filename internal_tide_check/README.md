@@ -53,6 +53,9 @@ python internal_tide_check/uv_analyse.py  $OUT    # velocity signatures, fig_int
 python internal_tide_check/sda_uv_compute.py $OUT # same three variables on the 24 h SBDA sequences
 python internal_tide_check/sda_uv_analyse.py $OUT # velocity against own sea level and against the real wave
 python internal_tide_check/sda_uv_plot.py    $OUT # fig_internal_tide_velocity_sda.png
+python internal_tide_check/wave_census.py    $OUT # which wave classes are in the stores: fig_wave_census.png
+python internal_tide_check/niw_sda_compute.py $OUT # near-inertial fit on the 24 h SBDA sequences
+python internal_tide_check/niw_sda_analyse.py $OUT # tables, fig_niw_sda.png
 ```
 
 Each script writes its arrays (`it_*.npz`, `sda_*.npz`) and figures to `$OUT`; the plot
@@ -158,6 +161,60 @@ Pattern correlation with the real semidiurnal amplitude of the same date (6 / 12
 - Not settled by these runs: whether the training-date skill is the prior recognising dates
   it was trained on. The validation runs are not a clean test of transfer either, because
   their year fraction (0.40-0.49) is clamped to 0.38, the end of the trained range.
+
+## Other internal waves: census of the stores (`wave_census.py`)
+
+30 days of real hourly fields (hours 1440-2159), 7.3 km blocks. Periods under 26 h hold 37 %
+of the variance of `uag`, `vag` but 0.9 % of the variance of `ssh_nt`.
+
+| | velocity variance, (cm/s)^2 | sea-level variance, mm^2 | where |
+|---|---|---|---|
+| near-inertial, 26-17 h | 81 (23 % of the total 360) | 26, mostly above 500 km | wavelengths above 250 km |
+| semidiurnal, 13.2-11.6 h | 21 | 25 | ring at 140-250 km |
+| M4, 6.6-5.8 h | 1.8 | 1.3 | 70-100 km |
+| rest of 11.6-2 h | 14 | 5.4 | below 70 km (velocity) |
+
+- Near-inertial motion is the largest wave signal in the ageostrophic velocity: 95-98 %
+  clockwise, peak period 24.8 / 20.6 / 19.5 h at 31.8 / 34.9 / 38.0 N (local inertial 22.7 /
+  20.9 / 19.5 h). It leaves almost nothing in sea level.
+- Above the tidal frequency the sea-level energy lies on and below the mode-1 dispersion curve
+  `w^2 = f^2 + c^2 k^2`, with c = 3.3 m/s fixed by the 183 km ring; the same curve passes
+  through the M4 wave at 77 km. Nothing sits above the curve at wavelengths under ~250 km.
+- Out of reach: periods under 2 h, wavelengths under ~15 km, solitary and lee waves.
+
+## Near-inertial motion in the SBDA sequences (`niw_sda_compute.py`, `niw_sda_analyse.py`)
+
+`w = uag + i vag`; per pixel over the 24 h of a sequence, least squares on mean + trend +
+clockwise and anticlockwise rotation at the pixel's inertial frequency + the same pair at M2.
+The clockwise inertial amplitude `A_cw` is the near-inertial wave. The estimator has unit
+response at 19-23 h, zero at M2 and for anticlockwise motion, 0.30 at 48 h. On real data it
+agrees with a 97 h reference with coherence 0.92-0.94 (gain 1.07-1.13). Everything is on the
+whole patch in physical space: only 16-34 % of the clockwise power is uniform over a patch.
+A 24 h window cannot tell which period fits best (the explained variance is flat from 16 to
+40 h), so the evidence is the sense of rotation and the agreement with the reference.
+
+| | clockwise amplitude (cm/s) | clockwise / anticlockwise power | correlation with real: members | ensemble mean | phase error of the patch mean |
+|---|---|---|---|---|---|
+| training dates, real | 11.6 | 9.5 | | | |
+| training dates, unguided control | 7.9 | 5.6 | 0.08 | 0.15 | 57 deg |
+| training dates, guided | 9.9 | 7.1 | 0.46 | 0.59 | 13 deg |
+| validation dates, real | 13.3 | 13.4 | | | |
+| validation dates, unguided control | 10.5 | 10.8 | 0.07 | 0.10 | 63 deg |
+| validation dates, guided | 9.3 | 7.0 | 0.19 | 0.29 | 47 deg |
+
+- **The sequences hold near-inertial motion**: clockwise, 70-85 % of the real amplitude.
+- **Training dates: guidance recovers it.** Correlation 0.46 per member and 0.59 for the
+  ensemble mean (control 0.08 / 0.15), skill of the ensemble mean +0.36, better in every
+  sequence (guided minus control 0.38, 5-95 % range 0.28-0.48). The patch-mean rotation is
+  timed to 13 degrees, under one hour. The pattern inside the patch is also recovered (0.37 /
+  0.52 with the patch mean removed).
+- **Validation dates: weak but real.** 0.19 per member and 0.29 for the ensemble mean (control
+  0.07 / 0.10); guided beats control in 7 of 8 sequences (difference 0.12, range 0.04-0.21);
+  skill of the ensemble mean +0.07. Timing error 47 degrees against 63 for the control (90 is
+  no information), and the amplitude is 30 % low. Unlike the internal tide, which showed no
+  validation skill at all.
+- Not tested here: whether the skill comes through the observed wind stress, which is what
+  forces these waves.
 
 Limits: 15 full-frame dates and 8 sequences per split; surface only; semidiurnal only
 (the box is poleward of the diurnal critical latitudes); for generated samples the wave

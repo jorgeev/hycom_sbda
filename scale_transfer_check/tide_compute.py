@@ -56,6 +56,8 @@ def main():
     ap.add_argument("--example-sigmas", type=float, nargs="+", default=[0.2, 1.0])
     ap.add_argument("--seed", type=int, default=0); ap.add_argument("--threads", type=int, default=None)
     ap.add_argument("--tag", default=None)
+    ap.add_argument("--doy-clamp", type=float, nargs=2, default=None, metavar=("LO", "HI"),
+                    help="clip the year fraction given to the network (dates outside the trained range)")
     args = ap.parse_args()
     if args.threads:
         torch.set_num_threads(args.threads)
@@ -67,6 +69,10 @@ def main():
     n, t, c, h, w = x_all.shape
     assert names[0] == "ssh_nt"
     d_fn, meta = load_video(args.small, args.large, args.cache_dir, device)
+    doy = z["doy"].astype(np.float32)
+    if args.doy_clamp:
+        print(f"year fraction {doy.min():.3f}..{doy.max():.3f} clipped to {args.doy_clamp}", flush=True)
+        doy = np.clip(doy, *args.doy_clamp).astype(np.float32)
     tt = np.arange(t) - (t - 1) / 2
     P = np.linalg.pinv(np.stack([np.ones(t), tt, np.cos(W * tt), np.sin(W * tt)], 1))
     pc, ps = (torch.from_numpy(P[i].astype(np.float32)).to(device) for i in (2, 3))
@@ -85,7 +91,7 @@ def main():
     sig = [float(s) for s in args.sigmas]; nb = len(EDGES_KM) - 1
     ex_si = [sig.index(s) for s in args.example_sigmas if s in sig]
     out = {"sigmas": np.array(sig), "edges_km": np.array(EDGES_KM), "example_sigmas": np.array([sig[i] for i in ex_si]),
-           "meta": json.dumps(dict(meta, inputs=args.inputs, seed=args.seed, std_ssh_nt=std0))}
+           "meta": json.dumps(dict(meta, inputs=args.inputs, seed=args.seed, doy_clamp=args.doy_clamp, std_ssh_nt=std0))}
     t0 = time.time()
     for var in args.variants:
         rings, ux, uy = geometry(var, device)
@@ -99,7 +105,7 @@ def main():
             rows = tl[lo:lo + args.batch]; sl = slice(lo, lo + len(rows))
             x0 = torch.from_numpy(np.stack([cut(x_all[f], y, x, var, q) for f, b, q, y, x in rows])).float().to(device)
             ctx = stack_ctx([{"cond": torch.zeros(t, 0, N, N), "labels": torch.from_numpy(z["labels"][f]),
-                              "sod": torch.from_numpy(z["sod"][f]), "doy": torch.from_numpy(z["doy"][f].astype(np.float32)),
+                              "sod": torch.from_numpy(z["sod"][f]), "doy": torch.from_numpy(doy[f]),
                               "lon": torch.from_numpy(np.ascontiguousarray(cut(z["lon"], y, x, var, q)).astype(np.float32))}
                              for f, b, q, y, x in rows], device)
             ct = camp(x0[:, :, 0] * std0); ft = spec(ct); p_t = ft.abs() ** 2

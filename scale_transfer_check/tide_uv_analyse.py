@@ -3,7 +3,7 @@
     python scale_transfer_check/tide_uv_analyse.py <dir> [tag]
 
 Reads ``<dir>/tide_uv_video[_tag].npz`` (from ``tide_uv_compute.py``) and, when present,
-``<dir>/tide_video.npz`` (sea level, same tiles and noise). ``C`` is the semidiurnal complex
+``<dir>/tide_video[_tag].npz`` (sea level, same tiles and noise). ``C`` is the semidiurnal complex
 amplitude of (uag, vag) from the 6-frame fit. Per band of physical wavelength and noise level:
 
 * skill = 1 - |C_x - C_truth|^2 / |C_truth|^2 for the denoised window and for the noisy input;
@@ -22,7 +22,8 @@ import numpy as np
 D = sys.argv[1]
 TAG = f"_{sys.argv[2]}" if len(sys.argv) > 2 else ""
 r = np.load(os.path.join(D, f"tide_uv_video{TAG}.npz"), allow_pickle=True)
-eta = np.load(os.path.join(D, "tide_video.npz"), allow_pickle=True) if os.path.exists(os.path.join(D, "tide_video.npz")) and not TAG else None
+ETA = os.path.join(D, f"tide_video{TAG}.npz")
+eta = np.load(ETA, allow_pickle=True) if os.path.exists(ETA) else None
 N = 256; DXN = 1.8183302
 sig = r["sigmas"]; edges = r["edges_km"]; nb = len(edges) - 1
 bands = [f"{edges[k + 1]}-{edges[k]}" for k in range(nb)]
