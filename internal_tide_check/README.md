@@ -56,6 +56,7 @@ python internal_tide_check/sda_uv_plot.py    $OUT # fig_internal_tide_velocity_s
 python internal_tide_check/wave_census.py    $OUT # which wave classes are in the stores: fig_wave_census.png
 python internal_tide_check/niw_sda_compute.py $OUT # near-inertial fit on the 24 h SBDA sequences
 python internal_tide_check/niw_sda_analyse.py $OUT # tables, fig_niw_sda.png
+python internal_tide_check/niw_sda_maps.py    $OUT # lat/lon maps: fig_niw_maps_{train,val,time}.png
 ```
 
 Each script writes its arrays (`it_*.npz`, `sda_*.npz`) and figures to `$OUT`; the plot
@@ -215,6 +216,14 @@ A 24 h window cannot tell which period fits best (the explained variance is flat
   validation skill at all.
 - Not tested here: whether the skill comes through the observed wind stress, which is what
   forces these waves.
+
+`niw_sda_maps.py` draws the same amplitudes in longitude / latitude: colour = `|A_cw|`, arrows
+= the near-inertial velocity at the middle of the sequence, for the real field, the guided
+ensemble mean, one guided member and one unguided member (`fig_niw_maps_{train,val}.png`,
+four sequences from best to worst), and the velocity at hours 0, 6, 12, 18 for the best
+sequence of each split (`fig_niw_maps_time.png`). The ensemble mean is smoother and weaker
+than a member wherever the members disagree on timing, so low amplitude in that column marks
+where the observations do not fix the phase.
 
 Limits: 15 full-frame dates and 8 sequences per split; surface only; semidiurnal only
 (the box is poleward of the diurnal critical latitudes); for generated samples the wave
