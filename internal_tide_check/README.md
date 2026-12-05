@@ -48,6 +48,8 @@ python internal_tide_check/sda_analyse.py $OUT    # spectra, direction, skill ag
 python internal_tide_check/sda_swath.py   $OUT    # amplitude on vs off the SWOT footprints
 python internal_tide_check/sda_plot.py    $OUT    # fig_internal_tide_sda_nocap.png
 python internal_tide_check/sda_plot24.py  $OUT    # fig_internal_tide_sda_nocap_24h.png
+python internal_tide_check/uv_compute.py  $OUT    # ssh_nt, uag, vag amplitudes: real 6 h, real 61 h, generated
+python internal_tide_check/uv_analyse.py  $OUT    # velocity signatures, fig_internal_tide_velocity.png
 ```
 
 Each script writes its arrays (`it_*.npz`, `sda_*.npz`) and figures to `$OUT`; the plot
@@ -68,6 +70,37 @@ scripts read those arrays.
   dates, zero on validation dates. On validation dates the guided ensemble mean has
   1.7-2.1x the fitted amplitude on the SWOT footprints as off them (truth and control
   ~1.0): a pass observed at one hour leaves a time-local imprint.
+
+## Ageostrophic velocities (`uv_compute.py`, `uv_analyse.py`)
+
+Is the internal tide in the generated `uag` / `vag`, and does it match the wave in the same
+sample's sea level? The stores define `uag = u - ug`, so a linear wave of sea-level amplitude
+`eta` has `C_uag = g(-i w eta_x + (w^2/f) eta_y)/(w^2 - f^2)` and
+`C_vag = g(-i w eta_y - (w^2/f) eta_x)/(w^2 - f^2)` (surface momentum balance, pointwise).
+Unguided full-frame windows, 15 training dates, 3 members; band 140-250 km:
+
+| | real, 61 h reference | real, 6 frames | generated, 6 frames |
+|---|---|---|---|
+| amplitude uag / vag (cm/s) | 4.2 / 3.8 | 5.7 / 6.1 | 5.0 / 4.2 |
+| coherence with the prediction from its own sea level | 0.85 | 0.59 | 0.88 (null 0.04) |
+| fit velocity = a x along-gradient + b x across (wave: 1, 1; no wave velocity: 0, 0.64) | 1.01, 1.00 | 0.99, 0.98 | 0.93, 1.02 |
+| clockwise / anticlockwise power (free wave: 10-25) | 16.4 | 5.0 | 10.0 |
+| net northward travel (null -0.01) | -0.13 | -0.12 | -0.06 |
+
+- Yes: the generated velocities carry the wave. Their spectrum peaks in the 183 km bin
+  (2.6 times the 224 km bin, 5.3 times the 289 km bin; real reference 3.5 and 8.1 times), and
+  the velocity agrees with what the sample's own sea level implies in amplitude and phase
+  (gain 1.00, phase 0.6 degrees), as well as the real reference does.
+- The agreement is not a by-product of subtracting `ug`: sea level with no wave velocity
+  would give a = 0 and a rotary ratio of 1; the samples give a = 0.93 and 10.
+- Southward travel is there but weak (-0.06 against -0.13), as for sea level.
+- For velocity the 6-frame fit is not a clean semidiurnal estimate even above 120 km: on real
+  data its coherence with the 61 h reference is 0.71 at 140-250 km (0.98-0.99 for sea
+  level), because other fast ageostrophic motion leaks in. At 250-500 km the real 6-frame
+  amplitude is 4.3 / 4.7 cm/s against 2.0 / 2.1 in the reference; the generated windows have
+  2.5 / 2.4, so they hold about half of that non-tidal fast motion.
+- Below 140 km the along-gradient coefficient drops in the same way for real and generated
+  6-frame fits (0.56 and 0.50 at 100-140 km; reference 0.73).
 
 Limits: 15 full-frame dates and 8 sequences per split; surface only; semidiurnal only
 (the box is poleward of the diurnal critical latitudes); for generated samples the wave
