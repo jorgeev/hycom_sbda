@@ -50,6 +50,9 @@ python internal_tide_check/sda_plot.py    $OUT    # fig_internal_tide_sda_nocap.
 python internal_tide_check/sda_plot24.py  $OUT    # fig_internal_tide_sda_nocap_24h.png
 python internal_tide_check/uv_compute.py  $OUT    # ssh_nt, uag, vag amplitudes: real 6 h, real 61 h, generated
 python internal_tide_check/uv_analyse.py  $OUT    # velocity signatures, fig_internal_tide_velocity.png
+python internal_tide_check/sda_uv_compute.py $OUT # same three variables on the 24 h SBDA sequences
+python internal_tide_check/sda_uv_analyse.py $OUT # velocity against own sea level and against the real wave
+python internal_tide_check/sda_uv_plot.py    $OUT # fig_internal_tide_velocity_sda.png
 ```
 
 Each script writes its arrays (`it_*.npz`, `sda_*.npz`) and figures to `$OUT`; the plot
@@ -101,6 +104,60 @@ Unguided full-frame windows, 15 training dates, 3 members; band 140-250 km:
   2.5 / 2.4, so they hold about half of that non-tidal fast motion.
 - Below 140 km the along-gradient coefficient drops in the same way for real and generated
   6-frame fits (0.56 and 0.50 at 100-140 km; reference 0.73).
+
+## Ageostrophic velocities in the SBDA sequences (`sda_uv_*.py`)
+
+Same check on `tide_nt_sda_nocap`: 24-hour blended sequences on 256-pixel patches, 8 sequences
+x 8 members per split, unguided control and guided. The runs observe sea level (AVISO, SWOT),
+temperature, salinity and wind stress; **no velocity is observed**. A 466 km patch holds the
+183 km wave in a few Fourier modes only, so the band is 140-260 km and numbers are coarser
+than the full-frame ones. On real patches the velocity fit agrees with the 61 h reference
+with coherence 0.82-0.94 (6 h), 0.92-0.94 (12 h), 0.89-0.95 (24 h).
+
+24 h fit, 140-260 km:
+
+| | sea level (mm) | uag / vag (cm/s) | coherence with own sea level | a, b | rotary | net north |
+|---|---|---|---|---|---|---|
+| training dates, real | 7.6 | 5.5 / 5.1 | 0.74 | 0.93, 0.95 | 18.4 | -0.33 |
+| training dates, unguided control | 13.6 | 3.0 / 2.8 | 0.44 | 0.19, 0.24 | 11.2 | -0.18 |
+| training dates, guided | 9.7 | 4.0 / 3.5 | 0.53 | 0.42, 0.43 | 14.3 | -0.37 |
+| validation dates, real | 7.3 | 5.2 / 4.7 | 0.74 | 0.82, 0.91 | 14.5 | -0.34 |
+| validation dates, unguided control | 12.9 | 3.6 / 3.3 | 0.47 | 0.29, 0.32 | 14.5 | -0.08 |
+| validation dates, guided | 18.8 | 3.4 / 3.1 | 0.33 | 0.10, 0.14 | 12.6 | -0.17 |
+
+(null coherence, sea level of another sequence: 0.03-0.05.)
+
+Pattern correlation with the real semidiurnal amplitude of the same date (6 / 12 / 24 h fits):
+
+| | control members | guided members | guided ensemble mean | skill of the guided mean |
+|---|---|---|---|---|
+| training dates, velocity | 0.01 / 0.02 / 0.02 | 0.25 / 0.27 / 0.40 | 0.41 / 0.40 / 0.56 | +0.11 / +0.16 / +0.35 |
+| training dates, sea level | 0.03 / -0.01 / -0.02 | 0.15 / 0.16 / 0.18 | 0.28 / 0.28 / 0.29 | -0.39 / -0.38 / -0.65 |
+| validation dates, velocity | -0.06 / -0.04 / 0.00 | -0.02 / -0.01 / 0.02 | -0.04 / -0.01 / 0.05 | -0.23 / -0.11 / -0.06 |
+| validation dates, sea level | -0.09 / -0.03 / 0.03 | -0.09 / -0.08 / -0.03 | -0.15 / -0.09 / -0.02 | -1.1 / -3.9 / -4.8 |
+
+- **The sequences hold a tidal velocity signal, weaker than real and only partly tied to their
+  own sea level.** In the first 6 h (one window) the control is close to real data: 4.8 / 4.2
+  cm/s against 5.2 / 4.9, coherence 0.69 against 0.74. Over 24 h the velocity amplitude falls to
+  55 % of real while the sea-level amplitude rises to 1.8 times real, and the coherence drops
+  to 0.44 (gain 0.23): most of the semidiurnal-band sea level of a long sequence has no wave
+  velocity with it. What velocity there is still rotates clockwise like a wave (11-14).
+- **Guidance on training dates recovers part of the real tidal velocity without observing
+  velocity**: correlation 0.40 per member and 0.56 for the ensemble mean on the 24 h fit
+  (control 0.02), positive skill (+0.35; +0.28 against the 61 h reference), southward travel
+  back to the real value (-0.37, real -0.33, control -0.18). The spread over sequences is
+  wide (0.09 to 0.85 per sequence). This is better than for sea level in the same runs
+  (0.18 / 0.29, negative skill).
+- The velocity skill does not come through the wave relation: the velocity implied by the
+  guided sea level correlates only 0.09 (members) and 0.12 (ensemble mean) with the real one.
+- **On validation dates there is no velocity skill** (correlation -0.02 to 0.05), and guidance
+  makes the sample less consistent: sea level grows to 18.8 mm (2.6 times real), the velocity
+  stays at the control's level, coherence falls from 0.47 to 0.33. The members agree with each
+  other in sea level (0.51) but not in velocity (0.08): the imprint of the SWOT passes on sea
+  level is not a wave.
+- Not settled by these runs: whether the training-date skill is the prior recognising dates
+  it was trained on. The validation runs are not a clean test of transfer either, because
+  their year fraction (0.40-0.49) is clamped to 0.38, the end of the trained range.
 
 Limits: 15 full-frame dates and 8 sequences per split; surface only; semidiurnal only
 (the box is poleward of the diurnal critical latitudes); for generated samples the wave
