@@ -27,7 +27,8 @@ import numpy as np
 import zarr
 
 OUT = sys.argv[1]
-ROOT = "aws_runs/runs/tide_nt_sda_nocap/s0090000_l0090000"
+RUN = sys.argv[2] if len(sys.argv) > 2 else "tide_nt_sda_nocap"      # run folder under aws_runs/runs
+ROOT = f"aws_runs/runs/{RUN}/s0090000_l0090000"
 W2 = 2 * np.pi / 12.4206012; OMEGA = 7.2921e-5; N = 256; T = 24; HALF = 48
 PERIODS = np.array([13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 28, 32, 40, 60])
 t = np.arange(T) - (T - 1) / 2

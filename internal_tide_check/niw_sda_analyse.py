@@ -22,6 +22,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 OUT = sys.argv[1]
+RUN = sys.argv[2] if len(sys.argv) > 2 else "tide_nt_sda_nocap"      # only used in the figure title
 d = np.load(f"{OUT}/niw_sda_amplitudes.npz")
 PER = d["periods"]; OMEGA = 7.2921e-5; T = 24; t = np.arange(T) - (T - 1) / 2
 SRC = ("truth", "free", "all"); NAME = {"ref": "real, 97 h reference", "truth": "real, 24 h fit", "free": "unguided control", "all": "guided"}
@@ -153,6 +154,6 @@ for split in ("train", "val"):
             ax.legend(frameon=False, fontsize=7.5, loc="upper left")
 fig.text(0.06, 0.475, "Patch-mean ageostrophic velocity over the 24 h of a sequence, mean and trend removed (dot = first hour; a near-inertial wave turns clockwise).",
          fontsize=9.5, color=INK)
-fig.suptitle("Near-inertial motion in the SBDA sequences (tide_nt_sda_nocap, 256-pixel patches, 8 sequences x 8 members)", fontsize=11, x=0.06, ha="left", y=0.965)
+fig.suptitle(f"Near-inertial motion in the SBDA sequences ({RUN}, 256-pixel patches, 8 sequences x 8 members)", fontsize=11, x=0.06, ha="left", y=0.965)
 fig.savefig(f"{OUT}/fig_niw_sda.png", dpi=125)
 print("\nwrote", f"{OUT}/fig_niw_sda.png")

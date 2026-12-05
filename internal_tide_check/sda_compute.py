@@ -4,7 +4,8 @@ Reference = Hann-weighted 61 h fit from the stores centred on each analysis wind
 import sys, json, numpy as np, zarr
 from concurrent.futures import ThreadPoolExecutor
 OUT = sys.argv[1]
-ROOT = "aws_runs/runs/tide_nt_sda_nocap/s0090000_l0090000"
+RUN = sys.argv[2] if len(sys.argv) > 2 else "tide_nt_sda_nocap"      # run folder under aws_runs/runs
+ROOT = f"aws_runs/runs/{RUN}/s0090000_l0090000"
 W = 2 * np.pi / 12.4206012; HALF = 30; DX = 1.8183302; N = 256
 LENS = (6, 12, 24)
 def design(t, quad=False, diurnal=False):

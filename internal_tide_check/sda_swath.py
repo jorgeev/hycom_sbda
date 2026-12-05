@@ -1,6 +1,7 @@
 """Is the guided semidiurnal excess tied to the SWOT footprints (observed at one hour each)?"""
 import sys, json, zipfile, io, numpy as np
-OUT = sys.argv[1]; ROOT = "aws_runs/runs/tide_nt_sda_nocap/s0090000_l0090000"
+OUT = sys.argv[1]; RUN = sys.argv[2] if len(sys.argv) > 2 else "tide_nt_sda_nocap"
+ROOT = f"aws_runs/runs/{RUN}/s0090000_l0090000"
 d = np.load(f"{OUT}/sda_amplitudes.npz")
 N = 256; yy, xx = np.mgrid[0:N, 0:N]; A = np.stack([np.ones(N * N), xx.ravel(), yy.ravel()], 1); PA = np.linalg.pinv(A)
 def detr(C):

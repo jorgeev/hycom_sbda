@@ -11,6 +11,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 OUT = sys.argv[1]
+RUN = sys.argv[2] if len(sys.argv) > 2 else "tide_nt_sda_nocap"      # only used in the figure title
 S = json.load(open(f"{OUT}/sda_uv_summary.json"))
 d = np.load(f"{OUT}/sda_uv_amplitudes.npz")
 LENS = (6, 12, 24); LO = 140; N = 256; DX = 1.8183302
@@ -92,7 +93,7 @@ for j, ((title, _), c) in enumerate(zip(panels, bp)):
 cb = fig.colorbar(im, cax=fig.add_axes([0.94, 0.075, 0.008, 0.19])); cb.set_label("cm/s", fontsize=8); cb.outline.set_visible(False)
 fig.text(0.075, 0.335, "Semidiurnal northward ageostrophic velocity (cosine part, 24 h fit, wavelengths 110-300 km): the sequence with the median "
          "correlation of each set.\nNo velocity is observed in these runs.", fontsize=9.5, color=INK, va="top")
-fig.suptitle("Internal tide in the ageostrophic velocities of the SBDA sequences (tide_nt_sda_nocap, 256-pixel patches, 8 sequences x 8 members)",
+fig.suptitle(f"Internal tide in the ageostrophic velocities of the SBDA sequences ({RUN}, 256-pixel patches, 8 sequences x 8 members)",
              fontsize=11, x=0.075, ha="left", y=0.975)
 fig.savefig(f"{OUT}/fig_internal_tide_velocity_sda.png", dpi=120)
 print("wrote", f"{OUT}/fig_internal_tide_velocity_sda.png")

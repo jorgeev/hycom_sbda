@@ -22,7 +22,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 OUT = sys.argv[1]
-ROOT = "aws_runs/runs/tide_nt_sda_nocap/s0090000_l0090000"
+RUN = sys.argv[2] if len(sys.argv) > 2 else "tide_nt_sda_nocap"      # run folder under aws_runs/runs
+ROOT = f"aws_runs/runs/{RUN}/s0090000_l0090000"
 d = np.load(f"{OUT}/niw_sda_amplitudes.npz"); S = json.load(open(f"{OUT}/niw_sda_summary.json"))
 OMEGA = 7.2921e-5; N = 256; Q = 22; q0 = Q // 2
 INK, INK2 = "#191919", "#666666"; ROW = {"train": "training dates", "val": "validation dates"}

@@ -225,6 +225,84 @@ sequence of each split (`fig_niw_maps_time.png`). The ensemble mean is smoother 
 than a member wherever the members disagree on timing, so low amplitude in that column marks
 where the observations do not fix the phase.
 
+## Chained windows against blended windows (`run_sequences.sh`, `seq_compare.py`, `seq_segments.py`)
+
+2026-12-05. The sequence scripts (`sda_*.py`, `niw_sda_*.py`) take the run folder as a second
+argument (default `tide_nt_sda_nocap`); `run_sequences.sh <out> <run>` runs all of them.
+`tide_nt_sda_chain` (chained windows, `sda/assimilate_chain.py`) is compared with
+`tide_nt_sda` (blended windows, same first-step guard): same 8 sequences, 8 members, seeds
+and observations per split, so differences are paired by sequence.
+
+```bash
+OUT=aws_runs/analysis/internal_tide_chain_2026-12-05
+bash internal_tide_check/run_sequences.sh $OUT/tide_nt_sda_chain tide_nt_sda_chain
+bash internal_tide_check/run_sequences.sh $OUT/tide_nt_sda       tide_nt_sda
+python internal_tide_check/seq_compare.py  $OUT blended=$OUT/tide_nt_sda chained=$OUT/tide_nt_sda_chain | tee $OUT/tables_seq_compare.txt
+python internal_tide_check/seq_segments.py $OUT blended=tide_nt_sda chained=tide_nt_sda_chain | tee $OUT/tables_seq_segments.txt
+```
+
+24 h fits, blended -> chained (5-95 % ranges over sequences are in `tables_seq_compare.txt`):
+
+| | training dates | validation dates | real |
+|---|---|---|---|
+| **sea level, semidiurnal, 90-260 km** | | | |
+| amplitude / real, control | 1.45 -> 0.65 | 1.64 -> 0.68 | 1 |
+| amplitude / real, guided | 1.25 -> 0.59 | 2.48 -> 0.75 | 1 |
+| power above 220 km / real, control | 20.8 -> 0.7 | 24.9 -> 0.7 | 1 |
+| power above 220 km / real, guided | 6.9 -> 0.8 | 33.5 -> 1.0 | 1 |
+| net northward travel, control | -0.03 -> -0.21 | -0.01 -> -0.13 | -0.50 / -0.48 |
+| net northward travel, guided | -0.19 -> -0.19 | -0.10 -> -0.20 | -0.50 / -0.48 |
+| amplitude on / off the SWOT footprints, guided mean | 1.42 -> 1.11 | 1.76 -> 1.29 | 1.17 / 0.96 |
+| correlation with the real wave, guided mean | 0.30 -> 0.20 | 0.00 -> 0.00 | |
+| **velocity, semidiurnal, 140-260 km** | | | |
+| amplitude / real, guided | 0.70 -> 0.82 | 0.65 -> 0.92 | 1 |
+| along-gradient coefficient a, control | 0.22 -> 1.28 | 0.29 -> 1.57 | 0.93 / 0.82 |
+| along-gradient coefficient a, guided | 0.40 -> 1.24 | 0.10 -> 1.28 | 0.93 / 0.82 |
+| clockwise / anticlockwise power, guided | 15.1 -> 19.7 | 11.3 -> 20.7 | 18.4 / 14.5 |
+| correlation with the real velocity, guided mean | 0.51 -> 0.44 | 0.05 -> 0.10 | |
+| **near-inertial, whole patch** | | | |
+| clockwise amplitude / real, guided | 0.86 -> 0.92 | 0.70 -> 0.88 | 1 |
+| clockwise / anticlockwise power, guided | 7.3 -> 10.2 | 7.1 -> 14.7 | 9.5 / 13.4 |
+| correlation with the real amplitude, members | 0.45 -> 0.39 | 0.20 -> 0.18 | |
+| correlation with the real amplitude, guided mean | 0.59 -> 0.51 | 0.29 -> 0.25 | |
+| guided minus control (members) | +0.39 -> +0.35 | +0.13 -> +0.17 | |
+| timing error against the 97 h reference (deg) | 45 -> 44 | 47 -> 62 | |
+
+Carry of the wave between the two 12 h halves of a sequence (`seq_segments.py`, 140-260 km;
+pattern correlation of the two fitted amplitudes at a common time origin):
+
+| | real | blended control / guided | chained control / guided |
+|---|---|---|---|
+| sea level, training / validation | 0.90 / 0.93 | -0.37, 0.08 / -0.41, 0.11 | 0.49, 0.31 / 0.41, 0.28 |
+| velocity, training / validation | 0.57 / 0.52 | 0.14, 0.24 / 0.12, 0.11 | 0.42, 0.41 / 0.24, 0.29 |
+
+- **The chain removes what was not a wave.** The semidiurnal-band sea level of the blended
+  sequences was 7 to 34 times too strong above 220 km and, guided, 1.4 to 1.8 times stronger
+  on the SWOT footprints. Chained, the power above 220 km is 0.7 to 1.0 of real and the
+  footprint excess is mostly gone (members 1.00, ensemble mean 1.1 to 1.3).
+- **What is left behaves like a wave over the whole day.** The velocity now follows the
+  sample's own sea level over 24 h (a 0.1-0.4 -> 1.2-1.6; rotary 20-23, a free wave gives
+  10-25), and the control sequences travel south again (-0.13 to -0.21, blended ~0, real
+  -0.5). a above 1 means the sea-level wave is weak for its velocity.
+- **The wave is not damped, its phase is only partly carried.** Every 6 h segment of a chained
+  sequence has 0.8 to 1.3 of the real sea-level amplitude, but the 24 h fit gives 0.6 to 0.75
+  because the segments agree with each other at 0.3 to 0.5 where the real wave agrees at 0.9.
+  For velocity the carry is closer to real (0.24 to 0.42 against 0.52 to 0.57).
+- **Recovery of the real wave is not better.** Validation dates: still none for the internal
+  tide (sea level 0.00, velocity 0.10 with a range over sequences that includes zero).
+  Training dates: slightly lower than blended (sea level 0.30 -> 0.20, velocity 0.51 -> 0.44),
+  within the spread of 8 sequences except for velocity members (-0.08, range -0.15 to -0.02).
+- **Near-inertial motion: more of it and a cleaner rotation, recovered about as before.**
+  Amplitude 0.88 to 0.92 of real, rotary ratio close to real. Correlation with the real
+  motion is a little lower on training dates (members -0.06, range -0.12 to -0.01) and
+  unchanged on validation dates (-0.02, range -0.07 to +0.03); guidance still beats the
+  control there (+0.17, range 0.06 to 0.27, 6 of 8 sequences).
+
+Not used as evidence: the coherence between a sample's velocity and the wave prediction from
+its own sea level. It is 0.86 for a sample with no wave velocity at all (the prediction and
+`uag = u - ug` share the geostrophic term), so only a, b and the rotary ratio are reported.
+The 24 h near-inertial fit also responds to diurnal motion (0.84-0.93 at O1 / K1).
+
 Limits: 15 full-frame dates and 8 sequences per split; surface only; semidiurnal only
 (the box is poleward of the diurnal critical latitudes); for generated samples the wave
 is identified by wavelength and direction, not by a measured frequency.

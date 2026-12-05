@@ -2,6 +2,7 @@ import sys, json, numpy as np, matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 OUT = sys.argv[1]
+RUN = sys.argv[2] if len(sys.argv) > 2 else "tide_nt_sda_nocap"; TAG = RUN.replace("tide_nt_", "")
 s = np.load(f"{OUT}/sda_spectra.npz"); d = np.load(f"{OUT}/sda_amplitudes.npz")
 INK, INK2, GRID = "#191919", "#666666", "#e3e3e3"
 BLUE, ORANGE, AQUA, GRAY = "#257de0", "#f47230", "#00b894", "#8a8a8a"
@@ -53,7 +54,7 @@ ax.legend(frameon=False, fontsize=8.5, loc="upper right")
 DX = 1.8183302; N = 256; i = 1; T = 12
 kx = np.fft.fftfreq(N, DX); KX, KY = np.meshgrid(kx, kx); KR = np.hypot(KX, KY); band = (KR >= 1 / 260) & (KR < 1 / 90)
 def bp(C): return np.fft.ifft2(np.fft.fft2(C - C.mean()) * band).real * 1e3
-g = np.load("aws_runs/runs/tide_nt_sda_nocap/s0090000_l0090000/train/hat_s3/all/samples_sda_video_256.npz", allow_pickle=True)
+g = np.load(f"aws_runs/runs/{RUN}/s0090000_l0090000/train/hat_s3/all/samples_sda_video_256.npz", allow_pickle=True)
 lab = json.loads(str(g["term_label"]))[i]; idx = [j for j, t in enumerate(lab) if t.startswith("ssh_swot") and int(t.split("@")[1]) < T]
 sw = np.any(g["obs_mask"][i, idx], 0); hrs = [int(lab[j].split("@")[1]) for j in idx]
 maps = [(bp(d[f"train_{T}_truth"][i]), "real"), (bp(d[f"train_{T}_all"][i].mean(0)), "guided, mean of 8 members"), (bp(d[f"train_{T}_all"][i, 0]), "guided, one member"), (bp(d[f"train_{T}_free"][i, 0]), "unguided, one member")]
@@ -65,8 +66,8 @@ for j, (mp, ttl) in enumerate(maps):
     ax.set_title(f"{ttl}: rms {mp.std():.1f} mm", fontsize=10, loc="left")
     ax.set_xlabel("east [km]"); ax.set_ylabel("north [km]" if j == 0 else ""); ax.tick_params(length=2)
 cax = fig.add_axes([0.05, 0.012, 0.25, 0.008]); cb = fig.colorbar(im, cax=cax, orientation="horizontal"); cb.outline.set_visible(False)
-fig.text(0.31, 0.011, f"sea level in the 90-260 km band [mm], first 12 hours of training sequence {i} (2017-01-22), the sequence with the best match. Dashed outline = SWOT pass at hour {hrs[0]}.", fontsize=8.5, color=INK2, va="center")
-fig.suptitle("Semidiurnal internal-tide signature in the 24-hour assimilation sequences (tide_nt_sda_nocap, 256 patches, 8 sequences x 8 members)\n"
-             "About the right energy near 150 km, but several to tens of times too much above 200 km; guidance recovers a little of the real wave on training dates and none on validation dates",
+fig.text(0.31, 0.011, f"sea level in the 90-260 km band [mm], first 12 hours of training sequence {i} (2017-01-22). Dashed outline = SWOT pass at hour {hrs[0]}.", fontsize=8.5, color=INK2, va="center")
+fig.suptitle(f"Semidiurnal internal-tide signature in the 24-hour assimilation sequences ({RUN}, 256 patches, 8 sequences x 8 members)\n"
+             "Top: spectra of the fitted amplitude and pattern correlation with the real wave. Bottom: one training sequence, band-passed",
              fontsize=11.5, color=INK, y=0.975)
-fig.savefig(f"{OUT}/fig_internal_tide_sda_nocap.png", dpi=130, facecolor="white")
+fig.savefig(f"{OUT}/fig_internal_tide_{TAG}.png", dpi=130, facecolor="white")
