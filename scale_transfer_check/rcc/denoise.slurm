@@ -14,6 +14,7 @@
 #     sbatch --export=ALL,SPECS="single video" code/scale_transfer_check/rcc/denoise.slurm
 #     sbatch --export=ALL,SPECS="smoke_single smoke_video" --time=00:15:00 code/scale_transfer_check/rcc/denoise.slurm
 # One spec per run in code/scale_transfer_check/specs/<name>.spec (prior, sigmas, variants, extra options).
+# A spec may set SCRIPT (default denoise_compute.py; tide_compute.py for the internal-tide readout).
 set -euo pipefail
 ROOT="${SLURM_SUBMIT_DIR:-$PWD}"
 PY="$ROOT/venv/bin/python"
@@ -22,7 +23,7 @@ export PYTHONUNBUFFERED=1
 nvidia-smi --query-gpu=index,name,memory.used,driver_version --format=csv,noheader
 cd "$ROOT/code"
 for name in $SPECS; do
-    PRIOR=""; SIGMAS=""; VARIANTS="native mean2 skip2"; BATCH=16; EXTRA=""
+    PRIOR=""; SIGMAS=""; VARIANTS="native mean2 skip2"; BATCH=16; EXTRA=""; SCRIPT=denoise_compute.py
     source "scale_transfer_check/specs/$name.spec"
     echo "=== spec $name: prior $PRIOR, sigmas $SIGMAS, variants $VARIANTS $EXTRA"
     if [ "$PRIOR" = single ]; then
@@ -31,6 +32,6 @@ for name in $SPECS; do
         MODEL="--small $ROOT/ckpt/video_small_ckpt_step0090000.pt --large $ROOT/ckpt/video_large_ckpt_step0090000.pt --cache-dir $ROOT/cache"
     fi
     # shellcheck disable=SC2086
-    "$PY" scale_transfer_check/denoise_compute.py --prior "$PRIOR" --inputs "$ROOT/inputs/inputs_$PRIOR.npz" \
+    "$PY" "scale_transfer_check/$SCRIPT" --prior "$PRIOR" --inputs "$ROOT/inputs/inputs_$PRIOR.npz" \
         $MODEL --out "$ROOT/out" --sigmas $SIGMAS --variants $VARIANTS --batch "$BATCH" $EXTRA
 done

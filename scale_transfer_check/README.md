@@ -104,3 +104,44 @@ only; fp32 here, bf16 in the SBDA runs.
 
 Outputs (not in git): `aws_runs/analysis/scale_transfer_2026-12-04/` (`denoise_*.npz`,
 `tables.txt`, `fig_scale_transfer.png`, `inputs/`, `ref/`, job logs).
+
+## Internal tide through the video prior (`tide_compute.py`, `tide_analyse.py`)
+
+Follow-up: can the semidiurnal internal tide be extracted from what the video prior returns,
+at native resolution and on the subsampled grid? Same tiles, seeds and denoiser call as above;
+the M2 complex amplitude of `ssh_nt` (6-frame fit, as in `internal_tide_check/`) is computed for
+the truth window, the noisy window and the denoised window, and compared in bands of physical
+wavelength. Skill = 1 - error power / truth power. Run with `SPECS="tide_video"`, then
+`python scale_transfer_check/tide_analyse.py $OUT`.
+
+Band 140-250 km (mode-1 wave near 183 km; true amplitude 6.5 mm rms, travelling south):
+
+| sigma (noise per pixel) | native: fit on noisy input | native: denoised | subsampled: fit on noisy input | subsampled: denoised |
+|---|---|---|---|---|
+| 0.05 (13 mm) | 0.93 | 0.97 | 0.76 | 0.86 |
+| 0.1 (26 mm) | 0.69 | 0.94 | 0.02 | 0.76 |
+| 0.2 (53 mm) | -0.25 | 0.87 | -2.97 | 0.64 |
+| 0.5 (132 mm) | -6.9 | 0.72 | -22.8 | 0.34 |
+
+- **The truth is unchanged by subsampling**: 6.5 mm (native tiles) against 6.6 mm (subsampled),
+  and the fit of the block-mean field equals the block mean of the fit to 1e-3 mm.
+- **At native resolution the prior keeps the tide**: skill 0.87-0.97 up to sigma 0.2, amplitude
+  within 5 %, southward travel kept (-0.23 to -0.25, truth -0.25). It recovers a 6.5 mm wave
+  from frames with 53 mm of noise per pixel, where the fit alone fails.
+- **On the subsampled grid it is still there but damaged**: skill 0.64-0.86, amplitude 18-23 %
+  low, pattern correlation 0.80-0.94 (native 0.94-0.99), southward travel fading with noise
+  (-0.23, -0.19, -0.16; truth -0.23).
+- A subsampled tile has four times fewer pixels per unit area, so at equal noise per pixel it
+  holds less information. If observations are averaged onto the coarse grid their noise
+  halves; comparing subsampled at sigma with native at 2 sigma, the error is still about twice
+  as large (0.14 against 0.06, 0.24 against 0.13).
+- **Above sigma 0.5 (large expert) the skill collapses on both grids** (native 0.28 at 0.65,
+  negative from 2): the denoised window then carries semidiurnal-band content 1.1-1.8 times
+  the true amplitude that is not the real wave. The tide is decided by the small expert.
+- At sigma 20, where the input is almost pure noise, the native output still correlates 0.28
+  with the true wave (subsampled 0.07): on these training dates the prior carries part of the
+  wave by itself.
+
+Limits: 16 training-date windows; 6-frame fit (valid above ~120 km); one denoiser call, not a
+sampling run. Outputs: `tide_video.npz`, `tables_tide.txt`, `fig_tide_video.png` in the same
+analysis folder.
