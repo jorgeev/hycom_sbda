@@ -499,5 +499,17 @@ snapshots and need a spec variable for the new pair.
 **Limits.** The coarse domain holds about two non-overlapping 256-cell windows and any two
 crops share at least 224 of 256 rows, so the network can learn positions. A fine-tuned expert
 cannot be paired with a native one (the pair check compares the dataset), so evaluation needs
-both. Speed, memory at batch 3 and multi-card training are untested on these cards until the
-smoke job runs.
+both.
+
+**Smoke job 13462366 (2026-12-06, passed).** One Blackwell card: batch 2 at 0.69 s per step
+(2.9 samples/s, 55.7 GB), batch 3 at 1.04 s (2.9 samples/s, 82.3 GB), so about 15 % faster
+than an A100 and no gain from batch 3; batch 16 with gradient checkpointing fails with a
+tensor-size error (65,536 vs 65,535) and is not used. Three cards at global batch 48: 5.5 s
+per step, 56.9 GB per card. Seed, checkpoint, validation, resume and reload work for the small
+expert, and the large one starts. First losses on 2x fields: small expert about 0.29 (its
+native training loss was about 0.15), validation 0.39-0.41; large expert 0.14-0.25, validation
+0.27.
+
+**Runs.** Small expert: job 13462367, started 2026-12-06 00:16 on `hpc-i34-3`, 29,000 steps
+(set by its timing run, 5.5 s per step), numbered snapshots every 2,500 steps. Large expert:
+job 13462368, pending; it takes the same spec path and sets its own step count.
