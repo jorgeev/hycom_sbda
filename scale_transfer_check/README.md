@@ -419,3 +419,85 @@ member files of the guided stage under `*/all/samples_sda_video_256.shards/`, RC
 `tide_nt_sda_chain_2x_smoke`; analysis in `aws_runs/analysis/chain2x_2026-12-05/`
 (`compare_ctl/`, `compare_part/` with `tables_seq_compare.txt` and `fig_seq_compare.png`;
 `summary_ctl/`, `summary_part/` with `tables_fields.txt`; per-run folders with tables and figures).
+
+## Fine-tune of the video prior on the 2x grid (`train2x`, started 2026-12-05)
+
+Branch `finetune-2x-subsampled`. The tests above show the native prior does not work on 2x
+block-mean fields, so both experts are fine-tuned on them: same network, channels, labels,
+window and noise ranges, seeded from the native step-90,000 snapshots, about two days on three
+cards each on RCC. No existing Python file changes.
+
+**Data** (`pack_store2x.py`, CPU, 3.3 min with 28 processes):
+
+- `pack` writes one store, `aws_runs/data/gulfstream2x/gulfstream2x.zarr` (11 GB, 1,311 files;
+  the seven native stores hold 43 GB for the same channels): the seven generated channels,
+  4,367 hours, 288 x 468 cells of 3.64 km, each the mean of 2x2 native pixels; same split
+  (training ends at hour 3,493).
+- **The domain is all water.** The native grid has a small island (17 pixels without data, 40
+  more without ageostrophic velocity). A cell takes the mean of its native pixels that have
+  data; a cell with none takes the mean of its filled neighbours. `ocean_mask` is 1
+  everywhere and the loss covers every cell; `static/land_frac` marks the 10 cells that touch
+  the island, to mask them in a product after sampling. This differs from the coarse cases of
+  `chain2x_case.py`, where those cells are land (zero, outside the mask).
+- `clim` writes `aws_runs/runs/cache/_clim_cache_gs2x.npz`: climatology fit on the packed
+  record with the repo's own routine, and the **native** per-channel std, so sigma, the expert
+  switch at 0.5 and the observation errors keep their meaning. The loader finds every key and
+  never refits; the trained `_clim_cache.npz` is not touched.
+- Descriptor `diffusion/datasets/gulfstream2x.yaml`; configs
+  `diffusion/configs/video_gs2x_tide_nt_{small,large}.yaml` (the native pair with the keys
+  marked `# 2x` changed).
+
+**Checks** (`pack_store2x.py check`, all passed):
+
+| check | result |
+|---|---|
+| packed frame vs plain 2x2 mean, where the 4 native pixels have data (30 hours x 7 channels) | relative difference at most 5.7e-08 |
+| missing values in the packed store | none |
+| coarse climatology vs block mean of the native one | at most 2.9e-06 |
+| std of the packed anomaly on the training split / native std | ssh_nt 0.9998, sst 0.997, sss 0.995, uag 0.994, vag 0.993, tau 1.000 |
+| field the training loader serves vs 2x2 mean of the native normalised field (12 hours per channel, away from the island) | at most 1.2e-04 (sss), 5e-06 or less elsewhere |
+| climatology file after the loader ran | unchanged (no refit) |
+| crop positions of a 256-cell window | 33 x 213 = 7,029 (native 218,601) |
+| two steps of `diffusion.train_video` on CPU from the small expert's seed (batch 1) | seed accepted, losses 0.72 and 0.19, checkpoint written and reloaded |
+
+**Training** (`rcc/train2x.slurm`, specs `train2x_{smoke,small,large}.spec`,
+`train2x_preflight.py`):
+
+- `--init-from` the native step-90,000 snapshot of the same expert: raw and averaged weights
+  start from its averaged weights, new optimiser, step 0; lr 1e-4 (the native run was at
+  1.2e-4), 500 warm-up steps, cosine to 0. Global batch 2 x 3 cards x 8 = 48 as in the native
+  run. Step N here is 90,000 + N in total.
+- `STEPS=auto`: the job times 16 steps on its own cards and sets the number of steps that fit
+  45 h (kept in `<out>/steps.txt`; a resubmitted job resumes on the same schedule).
+- `ckpt.pt` every 500 steps; numbered snapshots every 2,500 steps (written at each
+  validation). Output on RCC: `~/scratch/hycom_sbda/out/train2x/video_gs2x_tide_nt_{small,large}/`.
+- The smoke job measures one card at batch 2, batch 3 and batch 16 with gradient
+  checkpointing, then runs 30 steps of each expert on all cards with checkpoint, validation,
+  resume and reload.
+
+```bash
+PY=/conda/jvelasco/miniforge3/envs/datorch/bin/python
+CUDA_VISIBLE_DEVICES="" $PY scale_transfer_check/pack_store2x.py pack  --out aws_runs/data/gulfstream2x
+CUDA_VISIBLE_DEVICES="" $PY scale_transfer_check/pack_store2x.py clim  --out aws_runs/data/gulfstream2x \
+    --clim-out aws_runs/runs/cache/_clim_cache_gs2x.npz --std-check
+CUDA_VISIBLE_DEVICES="" CACHE_DIR=$PWD/aws_runs/runs/cache $PY scale_transfer_check/pack_store2x.py check --out aws_runs/data/gulfstream2x
+# on RCC, from ~/scratch/hycom_sbda (store in data/gulfstream2x/, climatology file in cache/):
+sbatch --export=ALL,SPEC=train2x_smoke --time=00:40:00 code/scale_transfer_check/rcc/train2x.slurm
+sbatch --export=ALL,SPEC=train2x_small code/scale_transfer_check/rcc/train2x.slurm
+sbatch --export=ALL,SPEC=train2x_large code/scale_transfer_check/rcc/train2x.slurm
+```
+
+**How the result will be judged.** Not by the in-loop validation loss (its dates have a year
+fraction never trained, and its crops come from the same small domain; `best.pt` is not used).
+Matched numbered snapshots of both experts go through the tests of this folder on 2x fields:
+one denoiser call (sea-level transfer penalty, now 4.8, target 1.25 or less), the tide fit
+(skill now 0.86 / 0.76 / 0.64 / 0.34, native 0.97 / 0.94 / 0.87 / 0.72), and for the best
+pair the chained 24 h run (control sea-level power at 30-250 km now 1-13 %, native 35-80 %;
+the three training sequences that diverged). The evaluation drivers still name the native
+snapshots and need a spec variable for the new pair.
+
+**Limits.** The coarse domain holds about two non-overlapping 256-cell windows and any two
+crops share at least 224 of 256 rows, so the network can learn positions. A fine-tuned expert
+cannot be paired with a native one (the pair check compares the dataset), so evaluation needs
+both. Speed, memory at batch 3 and multi-card training are untested on these cards until the
+smoke job runs.

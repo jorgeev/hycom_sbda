@@ -1,0 +1,38 @@
+# Gulf Stream HYCOM record on the 2x block-mean grid: 288 x 468 cells of 3.64 km,
+# hourly, 4367 steps, ONE store. Written by scale_transfer_check/pack_store2x.py
+# from the seven native stores of gulfstream.yaml; used to fine-tune the video
+# prior for the 2x grid (diffusion/configs/video_gs2x_tide_nt_{small,large}.yaml).
+#
+# Differences from gulfstream.yaml that matter to the loader:
+#  * one store, so the split comes from the store's own splits.json (same
+#    boundary, hour 3493) and there is no manifest;
+#  * only the hourly truth channels the video prior generates are packed;
+#  * THE DOMAIN IS ALL WATER: the small island of the native grid is filled (see
+#    the packer), `ocean_mask` is 1 everywhere and no `mask_from_finite` is set.
+#    `static/land_frac` in the store marks the 10 cells that touch the island;
+#  * normalisation is `norm_mode: anomaly` from a climatology file built by the
+#    packer (`clim_cache` in the configs); the store carries no mean/std.
+name: gulfstream2x
+stores: "${GULFSTREAM2X_STORE:-/unity/f1/ozavala/DATA/JorgeVelasco/aws/data/gulfstream2x/gulfstream2x.zarr}"
+
+static_group: static
+mask_var: ocean_mask
+meta_group: meta
+stats_source: meta
+splits_source: store
+
+base_cadence: hourly
+cadences:
+  hourly:
+    dynamic_group: dynamic
+    time_path: coords/time
+    splits_file: splits.json
+
+variables:
+  ssh_nt: {cadence: hourly, units: m}
+  sst:    {cadence: hourly, units: degC}
+  sss:    {cadence: hourly, units: psu}
+  uag:    {cadence: hourly, units: m s-1}
+  vag:    {cadence: hourly, units: m s-1}
+  tau_x:  {cadence: hourly, units: N m-2}
+  tau_y:  {cadence: hourly, units: N m-2}

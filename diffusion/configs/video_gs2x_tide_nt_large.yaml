@@ -1,0 +1,104 @@
+# Fine-tune of the 6-frame tide_nt video prior on the 2x block-mean grid
+# (3.64 km cells, 288 x 468 domain, island filled) -- LARGE-SIGMA EXPERT.
+#
+# video_gulfstream_tide_nt_large.yaml with the keys marked `# 2x` changed; the
+# network, channels, labels, window, noise range and sampler block are the same,
+# so the step-90,000 checkpoint of that run seeds this one:
+#
+#   torchrun --standalone --nproc_per_node=3 -m diffusion.train_video \
+#       --config diffusion/configs/video_gs2x_tide_nt_large.yaml \
+#       --init-from <tide_nt_large run>/checkpoints/ckpt_step0090000.pt
+#
+# (raw and EMA weights start from that checkpoint's EMA, new optimiser, step 0).
+# On RCC: scale_transfer_check/rcc/train2x.slurm with specs/train2x_large.spec.
+#
+# Data: scale_transfer_check/pack_store2x.py (store and climatology file). The
+# per-channel std in that file is the NATIVE one, so sigma, the expert switch at
+# 0.5 and observation errors mean the same as for the native prior. Keep this
+# file in step with video_gs2x_tide_nt_small.yaml: a pair is only accepted when
+# dataset, channels, labels, window, calendar and normalisation agree.
+#
+# Step-numbered snapshots (checkpoints/ckpt_stepNNNNNNN.pt) are written at every
+# validation, i.e. every `val_every` steps; `ckpt_every` only refreshes ckpt.pt.
+# The in-loop validation loss is on dates whose year fraction was never trained
+# and on crops of the same small domain: do not select a snapshot by it.
+dataset: diffusion/datasets/gulfstream2x.yaml          # 2x
+
+target: [ssh_nt, sst, sss, uag, vag, tau_x, tau_y]
+cond_vars: []
+label_vars: []
+tidal_labels: [K1, O1, P1, Q1, M2, S2, N2, K2]
+tidal_epoch: 1483232400       # 2017-01-01T01:00:00Z, the fit's phase origin (unix seconds)
+label_dropout: 0.0
+use_ocean_mask: false
+use_doy: false
+k_days: 1
+
+n_frames: 6
+frame_stride: 1
+
+use_calendar: true
+calendar_harmonics: 6
+lon_path: coords/lon
+
+patch: 256
+crop_mode: random
+reject_land: false
+ocean_frac: 0.5
+crops_per_day: 8
+norm_mode: anomaly
+
+clim_vars: [sst, sss]
+clim_mode: monthly
+clim_full_record: true
+val_gap_days: 0
+clim_cache: "${CACHE_DIR:-diffusion}/_clim_cache_gs2x.npz"   # 2x: built by the packer, never refit
+
+arch: genllc_video
+model_channels: 128
+channel_mult: [1, 2, 2, 3, 4]
+num_blocks: 3
+attn_resolutions: [32, 16]
+temporal_attn_resolutions: [64, 32, 16]
+channels_per_head: 64
+dropout: 0.10
+temporal_attn_residual: true
+grad_checkpoint: false
+
+sigma_data: 1.0
+sigma_sampling: loguniform
+train_sigma_min: 0.1          # <- differs from the small expert (0.001)
+train_sigma_max: 200.0        # <- differs from the small expert (1.0)
+expert: large                 # <- differs
+sigma_divide: 0.5
+
+# The sampler takes these from THIS file's checkpoint.
+sigma_min: 0.002
+sigma_max: 200.0
+rho: 7.0
+sampler_steps: 64
+s_churn: 10.0
+s_noise: 1.0
+
+mode: diffusion
+batch: 2                      # 6 frames: batch 3 does not fit on an 80 GB A100
+accum: 8                      # 2x: 2 x 3 GPUs x 8 = global batch 48
+lr: 1.0e-4                    # 2x: the native run was at 1.2e-4 at step 90,000
+lr_schedule: cosine
+warmup: 500                   # 2x
+steps: 25000                  # 2x: set per run by the driver (STEPS in the spec)
+loss_reduction: masked_mean
+grad_clip: 0.0
+grad_nan_to_num: true
+ema_halflife_kimg: 500
+num_workers: 2                # 2x: 8 cores for 3 ranks
+
+log_every: 50                 # 2x
+ckpt_every: 500               # 2x
+val_every: 2500               # 2x: also the spacing of the numbered snapshots
+val_batches: 8
+
+k_members: 8
+n_eval_days: 8
+
+out: "${OUT_DIR:-/unity/f1/ozavala/DATA/JorgeVelasco/runs}/video_gs2x_tide_nt_large"   # <- differs
