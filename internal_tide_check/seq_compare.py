@@ -33,10 +33,20 @@ import numpy as np
 OUT = sys.argv[1]
 RUNS = [a.split("=", 1) for a in sys.argv[2:]]
 LAB = [r[0] for r in RUNS]
-DX = 1.8183302; DXM = DX * 1e3; N = 256; WS = 2 * np.pi / (12.4206012 * 3600.0); G0 = 9.81
-kx = np.fft.fftfreq(N, DX); KX, KY = np.meshgrid(kx, kx); KR = np.hypot(KX, KY)
-yy, xx = np.mgrid[0:N, 0:N]; A = np.stack([np.ones(N * N), xx.ravel(), yy.ravel()], 1); PA = np.linalg.pinv(A)
-han = np.outer(np.hanning(N), np.hanning(N)); hn = (han ** 2).mean()
+WS = 2 * np.pi / (12.4206012 * 3600.0); G0 = 9.81
+
+
+def set_grid(n, dx):
+    """The grid of one run (runs on different grids can be compared: every number is a ratio
+    or a correlation inside the run, in bands of physical wavelength)."""
+    global DX, DXM, N, KX, KY, KR, A, PA, han
+    DX, DXM, N = dx, dx * 1e3, n
+    kx = np.fft.fftfreq(N, DX); KX, KY = np.meshgrid(kx, kx); KR = np.hypot(KX, KY)
+    yy, xx = np.mgrid[0:N, 0:N]; A = np.stack([np.ones(N * N), xx.ravel(), yy.ravel()], 1); PA = np.linalg.pinv(A)
+    han = np.outer(np.hanning(N), np.hanning(N))
+
+
+set_grid(256, 1.8183302)
 band = lambda lo, hi: (KR >= 1 / hi) & (KR < 1 / lo)
 SPLITS = ("train", "val"); ROW = {"train": "training dates", "val": "validation dates"}
 rng = np.random.default_rng(0); NB = 4000
@@ -71,6 +81,8 @@ def terms(eta, f):
 res = {l: {} for l in LAB}
 for lab, path in RUNS:
     d = np.load(f"{path}/sda_amplitudes.npz"); u = np.load(f"{path}/sda_uv_amplitudes.npz"); nw = json.load(open(f"{path}/niw_sda_summary.json"))
+    set_grid(d["train_24_truth"].shape[-1], float(d["dx_km"]) if "dx_km" in d.files else 1.8183302)
+    print(f"[{lab}] {path}: {N} px of {DX:.3f} km ({N * DX:.0f} km)")
     for split in SPLITS:
         r = {}
         # ---- sea level, semidiurnal -----------------------------------------------------------

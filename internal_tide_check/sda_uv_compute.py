@@ -19,7 +19,8 @@ import zarr
 OUT = sys.argv[1]
 RUN = sys.argv[2] if len(sys.argv) > 2 else "tide_nt_sda_nocap"      # run folder under aws_runs/runs
 ROOT = f"aws_runs/runs/{RUN}/s0090000_l0090000"
-W = 2 * np.pi / 12.4206012; HALF = 30; N = 256
+from grid import DX, N, cut
+W = 2 * np.pi / 12.4206012; HALF = 30
 LENS = (6, 12, 24); KW = {6: {}, 12: {}, 24: {"quad": True}}
 VARS = ["ssh_nt", "uag", "vag"]; CH = [0, 3, 4]
 
@@ -74,7 +75,7 @@ for split in ("train", "val"):
         s = int(starts[i]); y, x = map(int, pos[i])
         hrs = np.arange(s - 28, s + 24 + 30); hrs = hrs[(hrs >= 0) & (hrs < 4367)]
         with ThreadPoolExecutor(8) as ex:
-            fr = np.stack(list(ex.map(lambda h: read(v, int(h))[y:y + N, x:x + N], hrs)))
+            fr = np.stack(list(ex.map(lambda h: cut(read(v, int(h)), y, x), hrs)))
         return hrs, np.nan_to_num(fr - np.nanmean(fr, 0))
 
     recs = [[long(i, v) for i in range(n)] for v in VARS]
@@ -96,5 +97,5 @@ for split in ("train", "val"):
         out[f"{split}_{T}_free"] = np.stack([fit(np.moveaxis(gfree[j, :, :, :T], 2, 0), t, **KW[T]) for j in range(3)])
         out[f"{split}_{T}_all"] = np.stack([fit(np.moveaxis(gall[j, :, :, :T], 2, 0), t, **KW[T]) for j in range(3)])
         print(f"   T={T}: reference frames per sequence {nfr.tolist()}", flush=True)
-np.savez(f"{OUT}/sda_uv_amplitudes.npz", vars=json.dumps(VARS), **out)
+np.savez(f"{OUT}/sda_uv_amplitudes.npz", vars=json.dumps(VARS), dx_km=DX, **out)
 print("wrote", f"{OUT}/sda_uv_amplitudes.npz")

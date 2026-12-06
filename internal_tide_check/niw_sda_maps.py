@@ -25,7 +25,8 @@ OUT = sys.argv[1]
 RUN = sys.argv[2] if len(sys.argv) > 2 else "tide_nt_sda_nocap"      # run folder under aws_runs/runs
 ROOT = f"aws_runs/runs/{RUN}/s0090000_l0090000"
 d = np.load(f"{OUT}/niw_sda_amplitudes.npz"); S = json.load(open(f"{OUT}/niw_sda_summary.json"))
-OMEGA = 7.2921e-5; N = 256; Q = 22; q0 = Q // 2
+from grid import N
+OMEGA = 7.2921e-5; Q = max(2, round(22 * N / 256)); q0 = Q // 2
 INK, INK2 = "#191919", "#666666"; ROW = {"train": "training dates", "val": "validation dates"}
 plt.rcParams.update({"font.size": 9, "axes.edgecolor": "#b5b5b5", "axes.labelcolor": INK2, "xtick.color": INK2, "ytick.color": INK2, "text.color": INK})
 GEO = {}
@@ -51,7 +52,7 @@ for split in ("train", "val"):
     lonA, latA, t0 = GEO[split]
     A = {s: 1e2 * d[f"{split}_{s}"][0] for s in ("truth", "free", "all")}                      # cm/s
     c = np.array(S[split]["skill_truth"]["whole field"]["all_mean"]); cm = np.array(S[split]["skill_truth"]["whole field"]["all"]); order = np.argsort(c)[::-1]
-    rows = [int(order[j]) for j in (0, 2, 5, 7)]
+    rows = [int(order[j]) for j in np.linspace(0, len(order) - 1, 4).round().astype(int)]      # 0, 2, 5, 7 of eight
     fig, axs = plt.subplots(4, 4, figsize=(14.2, 13.6)); fig.subplots_adjust(top=0.925, bottom=0.04, left=0.055, right=0.925, wspace=0.10, hspace=0.24)
     for r, i in enumerate(rows):
         lon, lat = lonA[i], latA[i]

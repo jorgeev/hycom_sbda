@@ -1,7 +1,7 @@
 import sys, numpy as np
 OUT = sys.argv[1]
 d = np.load(f"{OUT}/sda_amplitudes.npz")
-DX = 1.8183302; N = 256
+from grid import DX, N
 kx = np.fft.fftfreq(N, DX); KX, KY = np.meshgrid(kx, kx); KR = np.hypot(KX, KY)
 yy, xx = np.mgrid[0:N, 0:N]; A = np.stack([np.ones(N * N), xx.ravel(), yy.ravel()], 1); PA = np.linalg.pinv(A)
 han = np.outer(np.hanning(N), np.hanning(N)); hn = (han ** 2).mean()

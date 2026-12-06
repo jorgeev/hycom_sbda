@@ -27,7 +27,8 @@ import numpy as np
 
 OUT = sys.argv[1]
 RUNS = [a.split("=", 1) for a in sys.argv[2:]]
-W = 2 * np.pi / 12.4206012; DX = 1.8183302; N = 256
+from grid import DX, N
+W = 2 * np.pi / 12.4206012
 kx = np.fft.fftfreq(N, DX); KX, KY = np.meshgrid(kx, kx); KR = np.hypot(KX, KY); M = (KR >= 1 / 260) & (KR < 1 / 140)
 yy, xx = np.mgrid[0:N, 0:N]; A = np.stack([np.ones(N * N), xx.ravel(), yy.ravel()], 1); PA = np.linalg.pinv(A)
 han = np.outer(np.hanning(N), np.hanning(N))

@@ -35,7 +35,7 @@ xs = [0, 1, 2, 3.6, 4.6, 5.6]
 for x, (split, T) in zip(xs, groups):
     k = f"{split}_{T}"
     cf = s[f"{k}_corr_free_tru"]; ca = s[f"{k}_corr_all_tru"]; cm = s[f"{k}_corr_allmean_tru"]
-    ax.scatter(np.full(8, x + 0.12), ca.mean(1), s=14, color=AQUA, alpha=0.35, lw=0, zorder=2)
+    ax.scatter(np.full(len(ca), x + 0.12), ca.mean(1), s=14, color=AQUA, alpha=0.35, lw=0, zorder=2)
     ax.scatter([x - 0.18], [cf.mean()], s=70, color=ORANGE, edgecolor="white", lw=1.5, zorder=3, label="unguided members" if x == 0 else None)
     ax.scatter([x + 0.12], [ca.mean()], s=70, color=AQUA, edgecolor="white", lw=1.5, zorder=3, label="guided members (small dots: each sequence)" if x == 0 else None)
     ax.scatter([x + 0.34], [cm.mean()], s=70, marker="D", color=BLUE, edgecolor="white", lw=1.5, zorder=3, label="guided ensemble mean" if x == 0 else None)
@@ -51,7 +51,8 @@ for sp in ("top", "right"): ax.spines[sp].set_visible(False)
 ax.legend(frameon=False, fontsize=8.5, loc="upper right")
 
 # --- maps: one training sequence, first 12 h
-DX = 1.8183302; N = 256; i = 1; T = 12
+from grid import DX, N
+i = 1; T = 12
 kx = np.fft.fftfreq(N, DX); KX, KY = np.meshgrid(kx, kx); KR = np.hypot(KX, KY); band = (KR >= 1 / 260) & (KR < 1 / 90)
 def bp(C): return np.fft.ifft2(np.fft.fft2(C - C.mean()) * band).real * 1e3
 g = np.load(f"aws_runs/runs/{RUN}/s0090000_l0090000/train/hat_s3/all/samples_sda_video_256.npz", allow_pickle=True)
@@ -67,7 +68,7 @@ for j, (mp, ttl) in enumerate(maps):
     ax.set_xlabel("east [km]"); ax.set_ylabel("north [km]" if j == 0 else ""); ax.tick_params(length=2)
 cax = fig.add_axes([0.05, 0.012, 0.25, 0.008]); cb = fig.colorbar(im, cax=cax, orientation="horizontal"); cb.outline.set_visible(False)
 fig.text(0.31, 0.011, f"sea level in the 90-260 km band [mm], first 12 hours of training sequence {i} (2017-01-22). Dashed outline = SWOT pass at hour {hrs[0]}.", fontsize=8.5, color=INK2, va="center")
-fig.suptitle(f"Semidiurnal internal-tide signature in the 24-hour assimilation sequences ({RUN}, 256 patches, 8 sequences x 8 members)\n"
+fig.suptitle(f"Semidiurnal internal-tide signature in the 24-hour assimilation sequences ({RUN})\n"
              "Top: spectra of the fitted amplitude and pattern correlation with the real wave. Bottom: one training sequence, band-passed",
              fontsize=11.5, color=INK, y=0.975)
 fig.savefig(f"{OUT}/fig_internal_tide_{TAG}.png", dpi=130, facecolor="white")

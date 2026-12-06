@@ -225,3 +225,197 @@ the year fraction clipped to 0.38 as the SBDA runs do, and `*_val_asis` with the
 
 Limits: the validation windows are 49 h apart over 30 days, so they are less varied than the
 training ones (their spread between windows is narrow for that reason).
+
+
+## Chained 24 h SBDA on the 2x grid (`chain2x_*`, 2026-12-05)
+
+Question: with the chained-window sampler (`sda.assimilate_chain`), what survives if the whole
+SBDA run is done on fields and observations block-averaged 2x (3.64 km pixels, 931 km tiles),
+with the same experts and no retraining? Readout: field errors by scale, the semidiurnal
+internal tide in sea level and ageostrophic velocity, the near-inertial motion; all against the
+native chained run `tide_nt_sda_chain` (same days, same seeds).
+
+### Method
+
+- `chain2x_case.py` builds a case in the layout of `sda.case_video` on the coarse grid: truth,
+  climatology, longitude and every observation product are 2x2 block means; the stored grid
+  spacing is doubled, so blur widths, thinning and rims keep their size in km. Normalisation is
+  the native one. Days are those of the native cases; each 931 km tile contains the native
+  466 km patch of that day. Check: coarse truth equals the block mean of the native case to 0.
+- Sampler settings are those of the native run (gamma x2, gamma-rows 2, stride 3, bf16, year
+  fraction clipped to 0.38, overlap std 0.05). The chain's two error tables were re-measured on
+  the coarse training case (`sda.assimilate_chain --measure-day-rep`; the native case reproduces
+  the module's constants): daily mean inside a window 0.019 / 0.235 / 0.091 (sea level /
+  temperature / salinity; native 0.018 / 0.223 / 0.071), pass carried d hours within 6 % of the
+  native table.
+- GPU part on RCC `leep_q` with `rcc/chain2x.slurm` and `specs/chain2x_*.spec`; the chain code
+  is the main checkout's (`sda/assimilate_chain.py` sha256 16eaabd3d05778d4, uncommitted there),
+  copied to `code_chain/` unchanged. 309 s per control member, 338 s per guided member on one
+  RTX PRO 6000 Blackwell (4 members per call, 20 GB).
+- Analysis on-prem. The sequence scripts of `internal_tide_check` now take their grid from
+  `internal_tide_check/grid.py` (`ITC_COARSEN`, `ITC_N`); `chain2x_crop.py` cuts the native
+  patch out of each tile (128 px of 3.64 km: same water and same wavenumbers as native);
+  `chain2x_summary.py` gives field errors and power by wavelength, with the native run
+  block-averaged after sampling so that all three sets are on the same grid.
+
+```bash
+OUT=aws_runs/analysis/chain2x_2026-12-05
+python scale_transfer_check/chain2x_case.py --from-case aws_runs/runs/tide_nt_sda_chain/case_train/case_video_256.npz \
+    --out-dir aws_runs/runs/tide_nt_sda_chain_2x/case_train --check          # and case_val
+# RCC, from ~/scratch/hycom_sbda (cases under cases/tide_nt_sda_chain_2x/, chain code under code_chain/)
+sbatch --export=ALL,SPEC=chain2x_smoke --gres=gpu:1 --time=01:00:00 code/scale_transfer_check/rcc/chain2x.slurm
+sbatch --export=ALL,SPEC=chain2x_train code/scale_transfer_check/rcc/chain2x.slurm     # and chain2x_val
+# on-prem, with out/tide_nt_sda_chain_2x copied to aws_runs/runs/
+python scale_transfer_check/chain2x_partial.py tide_nt_sda_chain_2x tide_nt_sda_chain_2x_part   # finished guided sequences
+python scale_transfer_check/chain2x_crop.py tide_nt_sda_chain_2x_part tide_nt_sda_chain_2x_part_crop
+python scale_transfer_check/chain2x_subset.py tide_nt_sda_chain tide_nt_sda_chain_sub --train 0,2 --val 0,1,2,7
+ITC_COARSEN=2           bash internal_tide_check/run_sequences.sh $OUT/part_tile  tide_nt_sda_chain_2x_part
+ITC_COARSEN=2 ITC_N=128 bash internal_tide_check/run_sequences.sh $OUT/part_patch tide_nt_sda_chain_2x_part_crop
+bash internal_tide_check/run_sequences.sh $OUT/native_sub tide_nt_sda_chain_sub
+python internal_tide_check/seq_compare.py $OUT/compare_part native=$OUT/native_sub 2x_patch=$OUT/part_patch 2x_tile=$OUT/part_tile
+python scale_transfer_check/chain2x_summary.py $OUT/summary_part tide_nt_sda_chain_sub tide_nt_sda_chain_2x_part
+```
+
+The control was analysed on all 8 sequences per split through `tide_nt_sda_chain_2x_ctl`, a
+folder whose guided slot is a link to the control file (its "guided" numbers are the control
+again and are not used): `$OUT/ctl_tile`, `$OUT/ctl_patch`, `$OUT/compare_ctl`, `$OUT/summary_ctl`.
+
+### What ran
+
+| | training dates | validation dates |
+|---|---|---|
+| control (no observations), 8 members | 8 of 8 sequences | 8 of 8 sequences |
+| guided, native settings, 8 members | 2 finished (0, 2); 3 diverged (1, 3, 5); 3 not tried | 4 finished (0, 1, 2, 7); 1 finished with half its members off (4); 2 diverged (3, 5); 1 not tried |
+
+**The guided chain is not stable on the 2x grid with the native settings.** In 5 of the 13
+sequences tried, a window's misfit per observation went from below 1 to hundreds or thousands
+within one or two steps at sigma 0.03 to 0.14 (the small expert), was redone in fp32 as the
+chain does, and left the data range there too (max |x| above 1000). Three of the five were
+anchor windows, with no overlap constraint: it is the plain 6-frame guided run that diverges.
+In the six sequences that finished cleanly, 8 of 84 window runs still needed the fp32 retry;
+the native run needed 8 in 1088 and none failed. The control never left the data range (3
+retries in 224 window runs). The
+sequences not tried are an artefact of the first driver version (a GPU lane stopped at its
+first failed sequence; fixed). Two stabilisation tests are specified and submitted but had not
+started when this was written, the partition being full: `chain2x_fix_g4` (gain halved) and
+`chain2x_fix_detach` (no network Jacobian in the guidance).
+
+So the guided numbers below rest on 2 training and 4 validation sequences that survived, set
+against the native run on the same sequences. Ranges over sequences are not given for them.
+
+### Fields (prior-std units, everything on the 3.64 km grid)
+
+Control, all 8 sequences: statistics of the samples are those of the native control (spread
+0.92 / 0.91, hourly change over real 1.03 / 1.03 and frame correlation at 23 h 0.99 / 0.99 for
+sea level, native / 2x tile, training dates; the other channels within 0.1). What differs is
+the power of a member by wavelength, relative to the real fields:
+
+| power of a control member / real, training dates (native / 2x patch / 2x tile) | sea level | temperature | u |
+|---|---|---|---|
+| above 250 km | 0.79 / 0.40 / 0.80 | 0.62 / 0.72 / 1.26 | 0.51 / 0.83 / 1.08 |
+| 120-250 km | 0.65 / 0.13 / 0.08 | 0.36 / 0.38 / 0.44 | 0.58 / 0.42 / 0.64 |
+| 60-120 km | 0.79 / 0.05 / 0.07 | 0.56 / 0.27 / 0.31 | 0.51 / 0.36 / 0.50 |
+| 30-60 km | 0.52 / 0.06 / 0.07 | 0.65 / 0.24 / 0.23 | 0.56 / 0.39 / 0.44 |
+| 15-30 km | 0.47 / 0.05 / 0.08 | 0.55 / 0.12 / 0.12 | 0.50 / 0.20 / 0.22 |
+
+(Validation dates: sea level 0.37 / 0.05 / 0.02 at 120-250 km and 0.34 / 0.01 / 0.02 at 60-120 km.)
+
+Guided, the sequences that finished:
+
+| | training (2 seq): native / 2x patch / 2x tile | validation (4 seq): native / 2x patch / 2x tile |
+|---|---|---|
+| sea-level error | 0.21 / 0.32 / 0.44 | 0.49 / 0.41 / 0.51 |
+| sea-level spread / error | 1.41 / 0.45 / 0.41 | 0.63 / 0.24 / 0.30 |
+| sea-level hourly change / real | 1.09 / 1.27 / 1.24 | 1.02 / 1.28 / 1.29 |
+| temperature error | 0.17 / 0.21 / 0.25 | 0.29 / 0.32 / 0.34 |
+| salinity error | 0.29 / 0.36 / 0.52 | 0.63 / 0.59 / 0.87 |
+| velocity error (u / v) | 0.50, 0.56 / 0.66, 0.70 / 0.71, 0.72 | 0.77, 0.86 / 0.84, 0.91 / 0.90, 0.96 |
+| sea level recovered, above 250 km | 0.98 / 0.96 / 0.95 | 0.94 / 0.92 / 0.91 |
+| sea level recovered, 120-250 km | 0.96 / 0.76 / 0.53 | 0.81 / 0.76 / 0.53 |
+| sea level recovered, 60-120 km | 0.83 / 0.21 / 0.28 | 0.19 / 0.31 / 0.22 |
+| sea level recovered, 30-60 km | 0.60 / 0.13 / 0.19 | 0.27 / 0.21 / 0.17 |
+| sea-level power of a member / real, 60-120 km | 1.21 / 0.21 / 0.15 | 0.78 / 0.18 / 0.11 |
+| temperature recovered, 60-120 km / 30-60 km | 0.97, 0.84 / 0.86, 0.52 / 0.82, 0.52 | 0.94, 0.80 / 0.91, 0.74 / 0.88, 0.69 |
+| u recovered, above 250 km / 120-250 km | 0.73, 0.54 / -0.20, -0.06 / 0.35, 0.26 | 0.36, 0.29 / 0.18, 0.23 / 0.03, 0.13 |
+
+"Recovered" = 1 - |ensemble mean - real|^2 / |real|^2 in the band.
+
+### Waves (24 h fits; real = the twin's truth on the same grid)
+
+| | training: native / 2x patch / 2x tile | validation: native / 2x patch / 2x tile |
+|---|---|---|
+| **control, 8 sequences** | | |
+| sea-level semidiurnal amplitude / real, 90-260 km | 0.65 / 0.46 / 0.50 | 0.68 / 0.53 / 0.41 |
+| same, first 6 h only | 0.90 / 0.94 / 1.07 | 0.81 / 0.91 / 0.86 |
+| semidiurnal power above 220 km / real | 0.7 / 2.0 / 2.2 | 0.7 / 2.4 / 4.2 |
+| net northward travel (real -0.50 / -0.48) | -0.21 / -0.19 / -0.21 | -0.13 / -0.18 / -0.20 |
+| tidal velocity amplitude / real, 140-260 km | 0.76 / 0.67 / 0.70 | 0.95 / 0.92 / 0.73 |
+| velocity over what the sample's sea level implies, a (real 0.93 / 0.82) | 1.28 / 1.94 / 1.72 | 1.57 / 2.46 / 2.52 |
+| clockwise / anticlockwise power (real 18 / 15) | 19.8 / 16.8 / 14.2 | 22.7 / 19.4 / 20.4 |
+| near-inertial clockwise amplitude / real | 0.78 / 0.82 / 0.83 | 0.92 / 0.93 / 0.83 |
+| **guided, sequences that finished** | 2 sequences | 4 sequences |
+| sea-level semidiurnal amplitude / real | 0.67 / 0.58 / 0.56 | 0.77 / 0.70 / 0.51 |
+| semidiurnal power above 220 km / real | 0.6 / 2.5 / 2.9 | 0.7 / 2.3 / 4.2 |
+| net northward travel (real -0.35 / -0.37) | -0.35 / -0.08 / -0.06 | -0.31 / -0.24 / -0.20 |
+| semidiurnal amplitude on / off the SWOT footprint, ensemble mean (real 1.0 / 0.85) | 0.82 / 1.26 / 1.57 | 1.13 / 1.39 / 2.24 |
+| correlation with the real wave, ensemble mean | 0.55 / -0.17 / 0.02 | -0.06 / 0.07 / 0.08 |
+| tidal velocity amplitude / real | 0.83 / 0.73 / 0.66 | 0.89 / 0.83 / 0.69 |
+| correlation with the real tidal velocity, ensemble mean | 0.71 / 0.18 / 0.17 | 0.04 / 0.11 / 0.00 |
+| clockwise / anticlockwise power (real 16 / 17) | 20.5 / 11.4 / 9.6 | 21.7 / 16.2 / 13.9 |
+| near-inertial clockwise amplitude / real | 0.90 / 1.02 / 1.05 | 0.98 / 0.95 / 0.84 |
+| near-inertial correlation with real, ensemble mean | 0.73 / 0.60 / 0.61 | 0.22 / 0.04 / 0.07 |
+| same, patch mean removed | 0.61 / 0.43 / 0.47 | 0.15 / 0.04 / 0.04 |
+| near-inertial timing error of the patch mean, deg | 5 / 25 / 12 | 66 / 101 / 69 |
+
+### Findings
+
+- **Unguided, the chain behaves the same on the 2x grid, but sea level loses its mesoscale.**
+  Spread, hourly change and persistence match the native control. A member's sea level has 1
+  to 13 % of the real power between 30 and 250 km (native 35-80 %); temperature and velocity
+  keep a quarter to a half down to 30 km and lose most below. This is the over-smoothing seen
+  in the one-call test above, now in full samples.
+- **Guided, the 2x run is unstable** (see "What ran"). Where it finishes, observations restore
+  sea level above 250 km (0.95 recovered) and part of 120-250 km (0.5-0.8); below 120 km the
+  members keep 10-20 % of the real power and the recovered share falls from 0.83 to 0.2-0.3 on
+  training dates. The ensemble is overconfident in sea level (spread a quarter to a half of the
+  error; native 0.6-1.4).
+- **Temperature is the field that survives**: error 0.21-0.25 against 0.17 (training) and
+  0.32-0.34 against 0.29 (validation); 0.9 recovered down to 60 km on validation dates.
+- **The internal tide in sea level does not survive.** Over 24 h the semidiurnal amplitude is
+  about half the real one, the excess above 220 km that the chain had removed is back
+  (2-4 times real), the excess under the SWOT footprint is back (1.3-2.2), southward travel is
+  lost on training dates, and the correlation with the real wave on the two training sequences
+  goes from 0.55 to zero. On validation dates there was nothing to lose (native -0.06).
+- **The tidal velocity keeps its amplitude and polarisation statistics but not the real wave**:
+  correlation of the ensemble mean with the real tidal velocity 0.71 -> 0.18 on the two
+  training sequences. Velocity is about twice what the sample's own sea level implies
+  (a 1.7-2.5; native 1.3-1.6, real 0.9), because the wave is damped in sea level and not in
+  velocity.
+- **The near-inertial motion mostly survives**: amplitude within 5 % of real, correlation of
+  the ensemble mean with the real field 0.60 against 0.73 on training dates (0.43-0.47 against
+  0.61 with the patch mean removed). On validation dates the native run has little (0.22) and
+  the 2x run less (0.04-0.07); with 4 sequences that difference is not resolved.
+- Net: on the 2x grid, usable are large-scale sea level, temperature, and the near-inertial
+  motion on dates like the training ones. Not usable: the internal tide, in sea level or
+  velocity, and sea-level structure below about 120 km.
+
+Checks: coarse case against the block mean of the native case (difference 0 on ocean pixels;
+10 coarse pixels of the validation patches touch land and are masked); the store-based
+reference of the diagnostics agrees with the coarse truth to 5e-7 m for sea level; the edited
+scripts reproduce the stored native tables of `internal_tide_chain_2026-12-05` exactly;
+`--measure-day-rep` on the native case reproduces the chain module's constants.
+
+Limits: guided results come from the 6 sequences that did not diverge (2 training, 4
+validation), which may be the easier ones; on those two training sequences the native run is
+also better than its 8-sequence average (tide correlation 0.55 against 0.20). No stabilised
+guided run exists yet. The native store has a few dozen ocean pixels per tile without
+ageostrophic velocity; a coarse pixel that holds one (about 14 of 65,536) carries a partial
+average in the case truth. Observation error stds are the native ones although block-averaged
+observations are less noisy. The tile is all ocean.
+
+Outputs (not in git): `aws_runs/runs/tide_nt_sda_chain_2x/` (cases, both control files, the
+member files of the guided stage under `*/all/samples_sda_video_256.shards/`, RCC logs),
+`..._2x_part`, `..._2x_part_crop`, `..._2x_ctl`, `..._2x_ctl_crop`, `tide_nt_sda_chain_sub`,
+`tide_nt_sda_chain_2x_smoke`; analysis in `aws_runs/analysis/chain2x_2026-12-05/`
+(`compare_ctl/`, `compare_part/` with `tables_seq_compare.txt` and `fig_seq_compare.png`;
+`summary_ctl/`, `summary_part/` with `tables_fields.txt`; per-run folders with tables and figures).

@@ -40,7 +40,7 @@ for split in ("train", "val"):
         ax.set_yticks([0.2, 0.5, 1, 2, 5, 10, 20, 50, 100]); ax.set_yticklabels(["0.2", "0.5", "1", "2", "5", "10", "20", "50", "100"])
         if j == 1: ax.set_ylabel("power relative to the real sequence\n(same fit length; 1 = right)")
         ax.set_title(f"{name}, {'training' if split == 'train' else 'validation'} dates", fontsize=10, loc="left")
-fig.suptitle(f"Semidiurnal spectra from the full 24-hour sequences ({RUN}, 256 patches, 8 sequences x 8 members)\n"
+fig.suptitle(f"Semidiurnal spectra from the full 24-hour sequences ({RUN})\n"
              "Top: full 24-hour fit. Bottom: generated / real by fit length (6, 12, 24 hours), each line drawn only where that fit is reliable",
              fontsize=11.5, color=INK, y=0.975)
 fig.savefig(f"{OUT}/fig_internal_tide_{TAG}_24h.png", dpi=130, facecolor="white")

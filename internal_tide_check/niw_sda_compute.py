@@ -29,7 +29,8 @@ import zarr
 OUT = sys.argv[1]
 RUN = sys.argv[2] if len(sys.argv) > 2 else "tide_nt_sda_nocap"      # run folder under aws_runs/runs
 ROOT = f"aws_runs/runs/{RUN}/s0090000_l0090000"
-W2 = 2 * np.pi / 12.4206012; OMEGA = 7.2921e-5; N = 256; T = 24; HALF = 48
+from grid import N, cut
+W2 = 2 * np.pi / 12.4206012; OMEGA = 7.2921e-5; T = 24; HALF = 48
 PERIODS = np.array([13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 28, 32, 40, 60])
 t = np.arange(T) - (T - 1) / 2
 
@@ -100,8 +101,8 @@ for split in ("train", "val"):
         s0 = int(starts[i]); y, x = map(int, pos[i])
         hrs = np.arange(s0 + 12 - HALF, s0 + 12 + HALF); hrs = hrs[(hrs >= 0) & (hrs < 4367)]; nfr[i] = len(hrs)
         with ThreadPoolExecutor(8) as ex:
-            u = np.stack(list(ex.map(lambda h: read("uag", int(h))[y:y + N, x:x + N], hrs)))
-            v = np.stack(list(ex.map(lambda h: read("vag", int(h))[y:y + N, x:x + N], hrs)))
+            u = np.stack(list(ex.map(lambda h: cut(read("uag", int(h)), y, x), hrs)))
+            v = np.stack(list(ex.map(lambda h: cut(read("vag", int(h)), y, x), hrs)))
         wl = np.nan_to_num(u + 1j * v); tc = hrs - (s0 + 11.5); hw = np.cos(0.5 * np.pi * tc / (HALF + 1)) ** 2
         k = np.isin(hrs, s0 + np.arange(T)); a = wl[k] - wl[k].mean(0); b = W["truth"][i] - W["truth"][i].mean(0)
         Pr = np.stack([np.linalg.pinv(design(tc, f, quad=True) * hw[:, None])[3:] for f in f_row[i]])   # (N, 4, nt)

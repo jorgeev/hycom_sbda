@@ -3,7 +3,8 @@ import sys, json, zipfile, io, numpy as np
 OUT = sys.argv[1]; RUN = sys.argv[2] if len(sys.argv) > 2 else "tide_nt_sda_nocap"
 ROOT = f"aws_runs/runs/{RUN}/s0090000_l0090000"
 d = np.load(f"{OUT}/sda_amplitudes.npz")
-N = 256; yy, xx = np.mgrid[0:N, 0:N]; A = np.stack([np.ones(N * N), xx.ravel(), yy.ravel()], 1); PA = np.linalg.pinv(A)
+from grid import N
+yy, xx = np.mgrid[0:N, 0:N]; A = np.stack([np.ones(N * N), xx.ravel(), yy.ravel()], 1); PA = np.linalg.pinv(A)
 def detr(C):
     sh = C.shape; c = C.reshape(-1, N * N); return (c - (c @ PA.T) @ A.T).reshape(sh)
 for split in ("train", "val"):
@@ -12,7 +13,7 @@ for split in ("train", "val"):
     for T in (12, 24):
         rows = {k: [[], []] for k in ("truth", "free", "all", "allmean")}
         used = []
-        for i in range(8):
+        for i in range(len(lab)):
             idx = [j for j, t in enumerate(lab[i]) if t.startswith("ssh_swot") and int(t.split("@")[1]) < T]
             if not idx: continue
             sw = np.any(om[i, idx], 0); used.append((i, [int(lab[i][j].split("@")[1]) for j in idx], round(float(sw.mean()), 2)))

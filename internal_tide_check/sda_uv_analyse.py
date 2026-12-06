@@ -27,7 +27,8 @@ import numpy as np
 
 OUT = sys.argv[1]
 d = np.load(f"{OUT}/sda_uv_amplitudes.npz")
-DX = 1.8183302; DXM = DX * 1e3; N = 256
+from grid import DX, N
+DXM = DX * 1e3
 WS = 2 * np.pi / (12.4206012 * 3600.0); G0 = 9.81
 kx = np.fft.fftfreq(N, DX); KX, KY = np.meshgrid(kx, kx); KR = np.hypot(KX, KY)
 yy, xx = np.mgrid[0:N, 0:N]; A = np.stack([np.ones(N * N), xx.ravel(), yy.ravel()], 1); PA = np.linalg.pinv(A)

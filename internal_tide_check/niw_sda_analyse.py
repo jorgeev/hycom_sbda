@@ -154,6 +154,6 @@ for split in ("train", "val"):
             ax.legend(frameon=False, fontsize=7.5, loc="upper left")
 fig.text(0.06, 0.475, "Patch-mean ageostrophic velocity over the 24 h of a sequence, mean and trend removed (dot = first hour; a near-inertial wave turns clockwise).",
          fontsize=9.5, color=INK)
-fig.suptitle(f"Near-inertial motion in the SBDA sequences ({RUN}, 256-pixel patches, 8 sequences x 8 members)", fontsize=11, x=0.06, ha="left", y=0.965)
+fig.suptitle(f"Near-inertial motion in the SBDA sequences ({RUN})", fontsize=11, x=0.06, ha="left", y=0.965)
 fig.savefig(f"{OUT}/fig_niw_sda.png", dpi=125)
 print("\nwrote", f"{OUT}/fig_niw_sda.png")

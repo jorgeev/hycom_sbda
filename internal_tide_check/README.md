@@ -306,3 +306,14 @@ The 24 h near-inertial fit also responds to diurnal motion (0.84-0.93 at O1 / K1
 Limits: 15 full-frame dates and 8 sequences per split; surface only; semidiurnal only
 (the box is poleward of the diurnal critical latitudes); for generated samples the wave
 is identified by wavelength and direction, not by a measured frequency.
+
+## Runs on another grid (`grid.py`, 2026-12-05)
+
+The sequence scripts (`sda_*`, `niw_sda_*`, `seq_*`) take the grid from `grid.py`:
+`ITC_COARSEN` (default 1) is the block-mean factor applied to store frames and to the pixel
+size, `ITC_N` (default 256) the side of the run's fields in pixels. With the defaults the
+stored native tables are reproduced exactly. For the run on the 2x grid:
+`ITC_COARSEN=2 ITC_N=256` for the whole tile, `ITC_COARSEN=2 ITC_N=128` for the tile cut to
+the native patch. `seq_compare.py` reads each run's grid from its own files, so runs on
+different grids can be put side by side. Results: `scale_transfer_check/README.md`, section
+"Chained 24 h SBDA on the 2x grid".

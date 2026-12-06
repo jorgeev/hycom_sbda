@@ -6,7 +6,8 @@ from concurrent.futures import ThreadPoolExecutor
 OUT = sys.argv[1]
 RUN = sys.argv[2] if len(sys.argv) > 2 else "tide_nt_sda_nocap"      # run folder under aws_runs/runs
 ROOT = f"aws_runs/runs/{RUN}/s0090000_l0090000"
-W = 2 * np.pi / 12.4206012; HALF = 30; DX = 1.8183302; N = 256
+from grid import DX, N, cut
+W = 2 * np.pi / 12.4206012; HALF = 30
 LENS = (6, 12, 24)
 def design(t, quad=False, diurnal=False):
     cols = [np.ones_like(t), t]
@@ -47,7 +48,7 @@ for split in ("train", "val"):
     def long(i):
         s = int(starts[i]); y, x = map(int, pos[i])
         hrs = np.arange(s - 28, s + 24 + 30); hrs = hrs[(hrs >= 0) & (hrs < 4367)]
-        with ThreadPoolExecutor(8) as ex: fr = np.stack(list(ex.map(lambda h: read(int(h))[y:y + N, x:x + N], hrs)))
+        with ThreadPoolExecutor(8) as ex: fr = np.stack(list(ex.map(lambda h: cut(read(int(h)), y, x), hrs)))
         return hrs, np.nan_to_num(fr - np.nanmean(fr, 0))
     recs = [long(i) for i in range(n)]
     chk = max(np.abs((recs[i][1][np.isin(recs[i][0], starts[i] + np.arange(24))] - recs[i][1][np.isin(recs[i][0], starts[i] + np.arange(24))].mean(0)) - (truth[i] - truth[i].mean(0))).max() for i in range(n))
@@ -65,4 +66,4 @@ for split in ("train", "val"):
         out[f"{split}_{T}_free"] = fit(np.moveaxis(gfree[:, :, :T], 2, 0), t, **KW[T]).astype(np.complex64)
         out[f"{split}_{T}_all"] = fit(np.moveaxis(gall[:, :, :T], 2, 0), t, **KW[T]).astype(np.complex64)
         print(f"   T={T}: reference frames per sequence {nfr.tolist()}")
-np.savez(f"{OUT}/sda_amplitudes.npz", **out)
+np.savez(f"{OUT}/sda_amplitudes.npz", dx_km=DX, **out)
