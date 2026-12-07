@@ -28,8 +28,9 @@
 #   ARM                   folder of the guided ensemble (default all)
 #   SDA_ARGS, CHAIN_ARGS  options of sda.assimilate_video / sda.assimilate_chain
 # Output, in the layout of aws_runs/runs/tide_nt_sda_chain:
-#   out/<RUN>/s0090000_l0090000/<SPLIT>/hat_s3/samples_sda_video_256_free.npz
-#   out/<RUN>/s0090000_l0090000/<SPLIT>/hat_s3/<ARM>/samples_sda_video_256.npz
+#   out/<RUN>/<PAIR>/<SPLIT>/hat_s3/samples_sda_video_256_free.npz
+#   out/<RUN>/<PAIR>/<SPLIT>/hat_s3/<ARM>/samples_sda_video_256.npz
+#   (PAIR s0090000_l0090000 for the native experts; a spec with SMALL / LARGE sets its own)
 # Members are kept one file each (<output>.shards/) until a stage is complete, so a resubmitted
 # job continues. A sequence whose sampling fails (the chain refuses a sample that left the data
 # range) is reported and skipped; the stage then merges the sequences that are complete and
@@ -40,9 +41,12 @@ PY="$ROOT/venv/bin/python"
 SPEC="${SPEC:?give SPEC=<name>}"
 RUN=""; SPLIT=""; CASE_RUN=""; K=8; SEQS=""; NSEQ=8; STAGES="free guided"; MEMBER_BATCH=4; ARM=all
 SDA_ARGS="--blend hat --stride 3 --gamma-rows 2 --doy-clamp 0 0.38"; CHAIN_ARGS=""
+# experts (a spec may set SMALL, LARGE and PAIR, the folder named after them; default the native pair)
+SMALL="$ROOT/ckpt/video_small_ckpt_step0090000.pt"; LARGE="$ROOT/ckpt/video_large_ckpt_step0090000.pt"; PAIR=s0090000_l0090000
 source "$ROOT/code/scale_transfer_check/specs/$SPEC.spec"
+for f in "$SMALL" "$LARGE"; do [ -s "$f" ] || { echo "[chain2x] missing checkpoint $f" >&2; exit 1; }; done
 CASE="$ROOT/cases/${CASE_RUN:-$RUN}/case_$SPLIT/case_video_256.npz"
-PDIR="$ROOT/out/$RUN/s0090000_l0090000/$SPLIT/hat_s3"
+PDIR="$ROOT/out/$RUN/$PAIR/$SPLIT/hat_s3"
 export PYTHONUNBUFFERED=1
 export PYTHONPATH="$ROOT/code_chain"
 cd "$ROOT/code_chain"
@@ -58,8 +62,8 @@ if [ -n "$SEQS" ]; then IFS=',' read -r -a ALL <<< "$SEQS"; else ALL=($(seq 0 $(
 echo "[chain2x] spec $SPEC: run $RUN split $SPLIT arm $ARM k $K seqs ${ALL[*]} stages $STAGES on $NG GPUs"
 echo "[chain2x] options: $SDA_ARGS $CHAIN_ARGS"
 echo "[chain2x] sda.assimilate_chain sha256 $(sha256sum sda/assimilate_chain.py | cut -c1-16)"
-COMMON=(--small "$ROOT/ckpt/video_small_ckpt_step0090000.pt" --large "$ROOT/ckpt/video_large_ckpt_step0090000.pt"
-        --cache-dir "$ROOT/cache" --case "$CASE" --k "$K" --seed 0)
+echo "[chain2x] small $SMALL"; echo "[chain2x] large $LARGE"; echo "[chain2x] case $CASE"
+COMMON=(--small "$SMALL" --large "$LARGE" --cache-dir "$ROOT/cache" --case "$CASE" --k "$K" --seed 0)
 
 stage() {       # stage <free|guided>: every GPU takes its share of the sequences, one at a time
     local name="$1" pids=() opts out

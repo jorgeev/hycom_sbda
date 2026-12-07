@@ -131,6 +131,10 @@ def main(argv=None):
     ap.add_argument("--sequences", default=None, help="entries of the native case, e.g. 0,3")
     ap.add_argument("--check", action="store_true",
                     help="compare the coarse truth with the block mean of the native case")
+    ap.add_argument("--store2x", action="store_true",
+                    help="truth, climatology and ocean mask from the packed 2x store of --config (a "
+                         "video_gs2x_* config): the island is filled and ocean, as the 2x fine-tuned "
+                         "experts were trained; observations are still block means of the native stores")
     args = ap.parse_args(argv)
 
     from diffusion.data_video_lazy import LazyVideoDataset
@@ -154,12 +158,19 @@ def main(argv=None):
 
     starts = np.asarray(nat["starts"], np.int64)[sel]
     pos_nat = np.asarray(nat["pos"], np.int64)[sel]
-    boxes = boxes_for(pos_nat, size, ds.NY, ds.NX)
+    gf = F if args.store2x else 1                              # the 2x store is already coarse
+    boxes = boxes_for(pos_nat, size, gf * ds.NY, gf * ds.NX)
     positions = [(yb // F, xb // F) for yb, xb in boxes]
 
     orig_clim = CV.evaluate_climatology
-    CV.evaluate_climatology = lambda coef, ang: mean2(np.asarray(orig_clim(coef, ang)))
-    cds, cspec = CoarseDS(ds), CoarseSpec(spec_obs, need)
+    if args.store2x:
+        print(f"[case2x] truth from the 2x store of {args.config}: grid {ds.NY} x {ds.NX}, "
+              f"ocean fraction {float(np.mean(ds.ocean)):.4f}")
+        cds = ds
+    else:
+        CV.evaluate_climatology = lambda coef, ang: mean2(np.asarray(orig_clim(coef, ang)))
+        cds = CoarseDS(ds)
+    cspec = CoarseSpec(spec_obs, need)
     try:
         case = CV.build_case_video(cfg, cds, cspec, obs_spec, starts, positions, size,
                                    seq_len=int(nat["truth_norm"].shape[1]),
@@ -168,7 +179,7 @@ def main(argv=None):
         CV.evaluate_climatology = orig_clim
     meta = json.loads(case["meta"])
     inner = [[int(y0 - yb) // F, int(x0 - xb) // F] for (y0, x0), (yb, xb) in zip(pos_nat, boxes)]
-    meta.update(coarsen=F, from_case=os.path.abspath(args.from_case),
+    meta.update(coarsen=F, from_case=os.path.abspath(args.from_case), store2x=bool(args.store2x),
                 native_sequences=[int(v) for v in sel],
                 native_pos=pos_nat.tolist(), box_native=[list(map(int, b)) for b in boxes],
                 native_in_tile=inner, native_size_in_tile=size // F,
@@ -195,12 +206,18 @@ def main(argv=None):
             ref = mean2(nat["truth_norm"][i])
             got = case["truth_norm"][a][..., iy:iy + h, ix:ix + h]
             oc = case["mask"][a][iy:iy + h, ix:ix + h] > 0.5
+            if args.store2x:
+                # filled island: compare native ocean only, and leave out cells where a native pixel of
+                # some channel is a zero fill (the uag/vag gaps next to the island, filled in the 2x store)
+                oc &= mean2(np.asarray(nat["mask"][i], np.float32).reshape(size, size)) > 0.999
+                zf = (np.asarray(nat["truth_norm"][i]) == 0).all(0).any(0).astype(np.float32)
+                oc &= mean2(zf) == 0
             n_land += int((~oc).sum())
             worst = max(worst, float(np.abs(ref - got)[..., oc].max()))
         print(f"[case2x] check: coarse truth against the block mean of the native case, "
               f"largest difference {worst:.2e} (normalised units; {n_land} coarse pixels of the "
               "native patches touch land and are left out)")
-        if worst > 1e-4:
+        if worst > (2e-4 if args.store2x else 1e-4):           # store2x: refitted climatology, float32
             raise SystemExit("[case2x] the coarse truth does not match the native case")
 
 
