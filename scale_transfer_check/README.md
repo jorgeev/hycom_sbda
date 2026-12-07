@@ -512,4 +512,28 @@ native training loss was about 0.15), validation 0.39-0.41; large expert 0.14-0.
 
 **Runs.** Small expert: job 13462367, started 2026-12-06 00:16 on `hpc-i34-3`, 29,000 steps
 (set by its timing run, 5.5 s per step), numbered snapshots every 2,500 steps. Large expert:
-job 13462368, pending; it takes the same spec path and sets its own step count.
+job 13462368, started 2026-12-06 14:09 on `hpc-i34-4`, 29,500 steps.
+
+**First test of the fine-tuned pair: step 2,500 of both experts (2026-12-06).** One denoiser call
+per tile on the 96 `mean2` tiles of `video.spec` / `tide_video.spec` / `tide_uv_video.spec`
+(same tiles, noise draws and sigmas), specs `ft2x_{denoise,tide,tide_uv}.spec` with `FT_STEP`,
+run on an RTX 4500 Ada in `backfill2` (job 13465783, 22 min; the card reproduces the CPU
+reference to 3.6e-4). `ft2x_merge.py` puts the result in place of the native prior's `mean2`
+arrays, so the analyses compare the fine-tuned pair on 2x tiles with the native pair on native
+tiles; output `aws_runs/analysis/ft2x_eval/step2500/`.
+
+| | native pair, native tiles | native pair, 2x tiles | fine-tuned pair (step 2,500), 2x tiles |
+|---|---|---|---|
+| transfer penalty P, sigma 0.05-5 (geometric mean; target 1.25 or less) | 1 by definition | ssh_nt 4.8, others 1.55-1.76 | ssh_nt 0.99 (0.84-1.25), sst 1.08, sss 1.10, uag/vag 1.17, tau 1.01-1.05 (up to 1.9-2.1 at single sigmas) |
+| sea-level error, fine-tuned / native pair on the same noisy 2x tiles | | 1 | 0.21 (0.12-0.33 over sigma); other channels 0.62-0.68 |
+| sea-level power kept at sigma 0.5, 64 / 32 / 16 / 8 px | 1.00 / 1.00 / 0.97 / 0.97 | 0.92 / 0.64 / 0.32 / 0.19 | 1.00 / 0.99 / 0.97 / 0.88 |
+| tide in sea level, skill 140-250 km at sigma 0.05 / 0.1 / 0.2 / 0.5 | 0.97 / 0.94 / 0.87 / 0.72 | 0.86 / 0.76 / 0.64 / 0.34 | 0.96 / 0.94 / 0.90 / 0.73 |
+| same, amplitude kept at sigma 0.2; net northward travel at 0.5 (truth -0.25 / -0.23) | 1.05; -0.21 | 0.78; -0.11 | 1.02; -0.21 |
+| tide in sea level, skill 100-140 km at sigma 0.2 / 0.5 | 0.91 / 0.74 | 0.58 / 0.09 | 0.83 / 0.47 |
+| tidal velocity, skill 140-250 km at sigma 1 / 2 / 5 / 20 | 0.95 / 0.91 / 0.83 / 0.67 | 0.87 / 0.79 / - / 0.36 (README above) | 0.93 / 0.88 / 0.80 / 0.59 |
+| velocity / what the denoised sea level implies (a), 140-250 km, sigma 0.5 (truth 0.96-0.99) | 0.80 | 1.02 (2x every-second-pixel) | 0.90 |
+
+The decision rule prints "marginal" only because the wind stress penalty exceeds 1.25 at single
+noise levels; sea level, the channel the rule was written for, is at native level. Above sigma
+1 (the large expert) the tide skill is still below native (sea level -0.57 against -0.24 at
+sigma 2). Step 2,500 is 9 % of the planned schedule; later snapshots follow.
