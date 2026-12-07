@@ -537,3 +537,24 @@ The decision rule prints "marginal" only because the wind stress penalty exceeds
 noise levels; sea level, the channel the rule was written for, is at native level. Above sigma
 1 (the large expert) the tide skill is still below native (sea level -0.57 against -0.24 at
 sigma 2). Step 2,500 is 9 % of the planned schedule; later snapshots follow.
+
+**Near-inertial waves through one denoiser call (step 2,500, 2026-12-06).** `niw_truth.py` fits
+the near-inertial velocity of each of the 16 windows on 97 h of the real stores (mean, trend,
+t^2, clockwise / anticlockwise at local f and at M2, Hann weights; window 0 has 52 h because it
+starts the record): 10-19 cm/s rms, 91-98 % clockwise, 27-67 % of the velocity change within
+the window. `niw_compute.py` (specs `niw_video.spec`, `ft2x_niw.spec`; job 13466290, 33 min on
+an RTX 4500 Ada) measures, on the same tiles and noise, the share of that rotation the denoised
+window keeps (`kept` = 1 + sum Re<w_d' - w_t', w_ni'> / sum |w_ni'|^2, window mean removed).
+`niw_analyse.py` writes `tables_niw.txt` and `fig_niw_step2500.png`.
+
+| rotation kept, sigma 1 / 2 / 5 | native pair, native tiles | native pair, 2x tiles | fine-tuned pair, 2x tiles |
+|---|---|---|---|
+| > 250 km (most of the near-inertial energy) | 1.00 / 0.99 / 0.99 | 1.00 / 0.99 / 0.98 | 1.00 / 0.99 / 1.00 |
+| 140-250 km | 0.99 / 1.00 / 0.98 | 0.98 / 0.94 / 0.79 | 0.99 / 0.98 / 0.92 |
+| 70-140 km | 0.98 / 0.97 / 0.88 | 0.95 / 0.87 / 0.63 | 0.97 / 0.91 / 0.71 |
+| 25-70 km | 0.95 / 0.87 / 0.61 | 0.79 / 0.56 / 0.18 | 0.84 / 0.64 / 0.24 |
+
+All three keep it to sigma 0.5. The test is easy at large scale: there the noise is weak per
+wavenumber, and even the noisy input keeps a correlation of 0.75 with the wave at sigma 5. The
+fine-tuned pair recovers part of what the native pair loses on 2x tiles below 250 km at sigma
+2-5, but not all of it. One denoiser call is not a guided run; the chained test decides.
