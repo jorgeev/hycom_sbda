@@ -597,3 +597,9 @@ expert 7,500 -> 10,000 gains only 0-0.07 in tide skill (none at sigma 2).
 -2.45 (target 0.97 / 0.87 / 0.72 / 0.17 / -0.24 / -0.90 / -2.19), so sigma 1 reaches the target;
 velocity 1.00 / 0.99 / 0.98 / 0.93 / 0.89 / 0.81 / 0.65; near-inertial unchanged. Large expert gains
 about 0.07 per 2,500 steps at sigma 2-20.
+
+**Small 22,500 with large 15,000 (job 13477463, 27 min; 2026-12-07).** Sea-level P 1.12 / 0.94 /
+0.84 / 0.80 / 0.81 / 0.69 / 0.40; tide skill in sea level 0.97 / 0.92 / 0.77 / 0.18 / -0.37 / -1.26 /
+-2.40 (target 0.97 / 0.87 / 0.72 / 0.17 / -0.24 / -0.90 / -2.19); velocity 1.00 / 0.99 / 0.98 / 0.93 /
+0.89 / 0.82 / 0.66; near-inertial unchanged. Gains 12,500 -> 15,000 are 0-0.05. Progress of all tested
+snapshots: `ft2x_progress.py` -> `ft2x_eval/fig_ft2x_progress.png`.
