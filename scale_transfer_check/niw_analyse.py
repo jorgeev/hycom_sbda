@@ -30,7 +30,9 @@ for k in ("ni", "t_v", "t_x"):
     assert np.allclose(a[f"{k}_mean2"], b[f"{k}_mean2"])
 E = a["edges_km"]
 GROUPS = [("> 250 km", [0, 1]), ("140-250 km", [2]), ("70-140 km", [3]), ("25-70 km", [4])]
-step = json.loads(str(b["meta"])).get("step_small")
+_m = json.loads(str(b["meta"])); step = _m.get("step_small")
+if _m.get("step_large", step) != step:
+    step = f"small {step}, large {_m['step_large']}"
 CASES = [("native prior, native tiles (target)", a, "native", "#257de0", "o-"),
          ("native prior, 2x tiles", a, "mean2", "#f47230", "s--"),
          (f"fine-tuned prior (step {step}), 2x tiles", b, "mean2", "#00b894", "D-")]
@@ -83,4 +85,4 @@ fig.suptitle("Near-inertial waves through one denoiser call: rotation of (uag, v
 fig.text(0.5, 0.012, "Top: share of the true near-inertial rotation the denoised window keeps (regression). Bottom: correlation "
          "of the denoised velocity change with it; dotted horizontal lines: the truth's own value (other fast motion lowers it).",
          ha="center", fontsize=8, color=INK2)
-p = os.path.join(OUT, f"fig_niw_step{step}.png"); fig.savefig(p, dpi=130, facecolor="white"); print("wrote", p)
+lab = os.path.basename(FT).split("ft2x_s")[-1].removesuffix(".npz"); p = os.path.join(OUT, f"fig_niw_step{lab}.png"); fig.savefig(p, dpi=130, facecolor="white"); print("wrote", p)

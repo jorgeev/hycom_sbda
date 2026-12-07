@@ -35,6 +35,8 @@ ld = lambda d, b, t="": np.load(os.path.join(d, f"{b}{t}.npz"), allow_pickle=Tru
 dn, df = ld(NAT, "denoise_video"), ld(FT, "denoise_video", f"_{TAG}")
 meta = json.loads(str(df["meta"]))
 step = meta.get("step_small", meta.get("step"))
+if meta.get("step_large", step) != step:
+    step = f"small {step}, large {meta['step_large']}"
 CASES[2] = ("ft", f"fine-tuned prior (step {step}), 2x tiles", "#00b894", "D-")
 sig = dn["sigmas"]
 assert np.array_equal(sig, df["sigmas"]) and np.array_equal(dn["tiles_mean2"], df["tiles_mean2"])
