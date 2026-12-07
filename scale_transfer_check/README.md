@@ -571,3 +571,17 @@ A small gain everywhere over step 2,500:
 Training losses: small expert flat since step 2,500 (train 0.24-0.25 per 2,500-step block,
 validation 0.417 / 0.415 / 0.415 / 0.415 at 5,000-12,500); large expert train 0.119 -> 0.101 -> 0.098,
 validation 0.266 -> 0.282 (2,500 -> 5,000).
+
+**Small expert step 15,000 with large expert step 7,500 (job 13474494, 28 min; 2026-12-07).** The
+specs now take `FT_SMALL` / `FT_LARGE` (any two fine-tuned snapshots pair; each sigma goes through
+one expert, so sigma <= 0.5 reads the small expert and sigma > 0.5 the large one). Output
+`ft2x_eval/step15000_l7500/`.
+
+| sigma | 0.05 | 0.2 | 0.5 | 1 | 2 | 5 | 20 |
+|---|---|---|---|---|---|---|---|
+| sea-level P (step 5,000) | 1.13 (1.20) | 0.96 (1.06) | 0.86 (0.96) | 0.81 (0.82) | 0.83 (0.84) | 0.76 (0.79) | 0.50 (0.56) |
+| tide skill, sea level 140-250 km (native-on-native) | 0.97 (0.97) | 0.92 (0.87) | 0.76 (0.72) | 0.13 (0.17) | -0.46 (-0.24) | -1.39 (-0.90) | -2.59 (-2.19) |
+| tide skill, velocity 140-250 km | 1.00 (1.00) | 0.99 (1.00) | 0.98 (0.99) | 0.93 (0.95) | 0.89 (0.90) | 0.81 (0.83) | 0.63 (0.67) |
+| near-inertial rotation kept, 25-70 km (native on 2x tiles) | 1.00 (1.00) | 0.99 (0.98) | 0.96 (0.91) | 0.85 (0.79) | 0.65 (0.56) | 0.24 (0.18) | |
+
+The large-sigma tide gap closes by about 0.05-0.1 per 2,500 large-expert steps.
