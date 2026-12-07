@@ -558,3 +558,16 @@ All three keep it to sigma 0.5. The test is easy at large scale: there the noise
 wavenumber, and even the noisy input keeps a correlation of 0.75 with the wave at sigma 5. The
 fine-tuned pair recovers part of what the native pair loses on 2x tiles below 250 km at sigma
 2-5, but not all of it. One denoiser call is not a guided run; the chained test decides.
+
+**Step 5,000 of both experts (job 13465784, 22 min; 2026-12-06).** Same tests, `ft2x_eval/step5000/`.
+A small gain everywhere over step 2,500:
+
+| sigma | 0.05 | 0.2 | 0.5 | 1 | 2 | 5 | 20 |
+|---|---|---|---|---|---|---|---|
+| sea-level P, step 2,500 / 5,000 | 1.25 / 1.20 | 1.13 / 1.06 | 1.04 / 0.96 | 0.84 / 0.82 | 0.85 / 0.84 | 0.84 / 0.79 | 0.66 / 0.56 |
+| tide skill, sea level 140-250 km (native-on-native) | 0.96 / 0.97 (0.97) | 0.90 / 0.91 (0.87) | 0.72 / 0.74 (0.72) | 0.08 / 0.11 (0.17) | -0.57 / -0.52 (-0.24) | -1.55 / -1.48 (-0.90) | -2.82 / -2.71 (-2.19) |
+| tide skill, velocity 140-250 km | 1.00 / 1.00 (1.00) | 0.99 / 0.99 (1.00) | 0.98 / 0.98 (0.99) | 0.93 / 0.93 (0.95) | 0.88 / 0.89 (0.90) | 0.80 / 0.81 (0.83) | 0.59 / 0.62 (0.67) |
+
+Training losses: small expert flat since step 2,500 (train 0.24-0.25 per 2,500-step block,
+validation 0.417 / 0.415 / 0.415 / 0.415 at 5,000-12,500); large expert train 0.119 -> 0.101 -> 0.098,
+validation 0.266 -> 0.282 (2,500 -> 5,000).
