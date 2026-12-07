@@ -585,3 +585,9 @@ one expert, so sigma <= 0.5 reads the small expert and sigma > 0.5 the large one
 | near-inertial rotation kept, 25-70 km (native on 2x tiles) | 1.00 (1.00) | 0.99 (0.98) | 0.96 (0.91) | 0.85 (0.79) | 0.65 (0.56) | 0.24 (0.18) | |
 
 The large-sigma tide gap closes by about 0.05-0.1 per 2,500 large-expert steps.
+
+**Small 17,500 with large 10,000 (job 13475989, 27 min; 2026-12-07).** Sea-level P 1.13 / 0.95 /
+0.85 / 0.80 / 0.82 / 0.73 / 0.46 at sigma 0.05 / 0.2 / 0.5 / 1 / 2 / 5 / 20; tide skill in sea level
+0.97 / 0.92 / 0.76 / 0.14 / -0.46 / -1.33 / -2.52 (native-on-native 0.97 / 0.87 / 0.72 / 0.17 / -0.24 /
+-0.90 / -2.19); velocity 1.00 / 0.99 / 0.98 / 0.93 / 0.89 / 0.81 / 0.64; near-inertial unchanged. Large
+expert 7,500 -> 10,000 gains only 0-0.07 in tide skill (none at sigma 2).
