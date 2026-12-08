@@ -615,3 +615,7 @@ snapshots: `ft2x_progress.py` -> `ft2x_eval/fig_ft2x_progress.png`.
 -0.33 / -1.16 / -2.26 (target 0.97 / 0.87 / 0.72 / 0.17 / -0.24 / -0.90 / -2.19); velocity 1.00 / 0.99 /
 0.98 / 0.93 / 0.89 / 0.82 / 0.67 (target 1.00 / 1.00 / 0.99 / 0.95 / 0.90 / 0.83 / 0.67).
 This pair runs the chained 24 h test (`chain2xft_{train,val}.spec`, jobs 13480911 / 13480912).
+
+**Small 29,000 with large 22,500 (job 13482386; 2026-12-08).** Sea-level P 1.12 / 0.94 / 0.84 / 0.79 /
+0.80 / 0.66 / 0.37; tide skill in sea level 0.97 / 0.92 / 0.76 / 0.22 / -0.32 / -1.16 / -2.23; velocity
+as at large 20,000. The large expert has levelled off (changes of 0.00-0.03).
