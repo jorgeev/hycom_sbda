@@ -619,3 +619,51 @@ This pair runs the chained 24 h test (`chain2xft_{train,val}.spec`, jobs 1348091
 **Small 29,000 with large 22,500 (job 13482386; 2026-12-08).** Sea-level P 1.12 / 0.94 / 0.84 / 0.79 /
 0.80 / 0.66 / 0.37; tide skill in sea level 0.97 / 0.92 / 0.76 / 0.22 / -0.32 / -1.16 / -2.23; velocity
 as at large 20,000. The large expert has levelled off (changes of 0.00-0.03).
+
+**Small 29,000 with large 25,000 and 27,500 (2026-12-08).** Tide skill in sea level at sigma 1 / 2 / 5 /
+20: 0.22 / -0.31 / -1.15 / -2.20 (large 25,000) and 0.22 / -0.30 / -1.15 / -2.18 (large 27,500; job
+13482803); sea-level P 0.79 / 0.80 / 0.66 / 0.36; velocity unchanged. Plateau.
+
+## Chained 24 h SBDA with the 2x fine-tuned experts (small 29,000, large 20,000; 2026-12-08)
+
+Same setup as the chained 2x run above (8 sequences per split, K = 8, same observations, seed 0),
+with the fine-tuned pair and cases built on the 2x store (`chain2x_case.py --store2x`; the island
+cells are filled, and masked in every metric). Specs `chain2xft_{train,val}.spec`, jobs 13480911 /
+13480912 (4.4 h each, ada4500). Output `aws_runs/runs/tide_nt_sda_chain_2xft/s0029000_l0020000/`;
+analysis `aws_runs/analysis/chain2xft_2026-12-08/` (`summary_new/tables_fields.txt`,
+`compare_new/fig_seq_compare.png`, `new_{patch,tile}/`). All 16 sequences finished; three bf16
+spikes on val (seq 2 window 5, seq 3 window 6, seq 7 window 3) were redone in fp32 and recovered.
+Final misfit 0.30-0.38.
+
+Error of the guided ensemble mean, prior-std units (native | 2x-ft patch | 2x-ft tile):
+
+| | sea level | temperature | salinity | u | v |
+|---|---|---|---|---|---|
+| train | 0.17 / 0.10 / 0.13 | 0.21 / 0.21 / 0.23 | 0.31 / 0.27 / 0.35 | 0.54 / 0.47 / 0.49 | 0.59 / 0.51 / 0.53 |
+| val | 0.55 / 0.40 / 0.50 | 0.24 / 0.25 / 0.29 | 0.77 / 0.78 / 1.05 | 0.80 / 0.83 / 0.91 | 0.88 / 0.92 / 0.98 |
+| val, spread / error | 0.52 / 0.32 / 0.34 | 0.31 / 0.25 / 0.26 | 0.51 / 0.36 / 0.32 | 0.70 / 0.53 / 0.52 | 0.68 / 0.52 / 0.51 |
+
+Waves (correlation of the guided ensemble mean with the real 24 h fit, mean of 8 sequences):
+
+| | native | 2x-ft patch | 2x-ft tile |
+|---|---|---|---|
+| semidiurnal sea level, train / val | 0.20 / 0.00 | 0.50 / 0.01 | 0.59 / -0.03 |
+| semidiurnal velocity, train / val | 0.44 / 0.10 | 0.71 / 0.14 | 0.75 / 0.12 |
+| near-inertial amplitude, train / val | 0.51 / 0.25 | 0.74 / 0.21 | 0.71 / 0.17 |
+| semidiurnal amplitude members / real, train / val | 0.81 / 0.83 | 0.88 / 0.82 | 0.85 / 0.69 |
+
+Findings:
+
+- The fine-tune fixes the old 2x run: no sequence diverges (5 of 13 before); control member sea-level
+  power at 60-120 km is 0.70-0.88 of real (0.05-0.07 before); on the shared subset the tide
+  correlation is 0.73 / 0.67 (patch / tile) against -0.17 / 0.02, near-inertial 0.85 / 0.80 against
+  0.60 / 0.61; no excess semidiurnal power under SWOT (0.92-1.43, was 1.4-2.2).
+- On training dates it beats the native run in every channel and every wave diagnostic.
+- **Memorisation flag:** the fine-tuned control (no observations) correlates 0.21-0.22 with the real
+  near-inertial field on training dates (native 0.05) and 0.03-0.04 on val. Part of the training-date
+  gain is the prior remembering those dates; the val split is the honest comparison.
+- On validation dates it is level with native or slightly worse: sea level better in the patch (0.40
+  against 0.55) but the tile recovers less at 120-250 km (0.62 against 0.85); salinity in the tile is
+  poor (error 1.05, 0.02 recovered at 120-250 km); velocity power 0.33-0.50 of real; no semidiurnal
+  skill in either method; near-inertial 0.17-0.21 against 0.25.
+- The fine-tuned ensemble is overconfident on val (sea-level spread / error 0.32-0.34, native 0.52).

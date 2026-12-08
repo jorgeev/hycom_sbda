@@ -85,7 +85,11 @@ for split in ("train", "val"):
         zc = np.load(f"aws_runs/runs/{CO}/{PAIR}/{split}/{rel}", allow_pickle=True)
         assert np.array_equal(zn["starts"], zc["starts"])
         mc = json.loads(str(zc["meta"]))["sda"]; cm = mc["case_meta"]; h = cm["native_size_in_tile"]
-        inner = [cm["native_in_tile"][i] for i in mc.get("sequences", range(len(zc["starts"])))]
+        seqs = list(mc.get("sequences", range(len(cm["native_in_tile"]))))
+        sub = json.loads(str(zc["meta"])).get("subset")             # a chain2x_subset.py copy keeps some entries
+        if sub:
+            seqs = [seqs[i] for i in sub["sequences"]]
+        inner = [cm["native_in_tile"][i] for i in seqs]
         tc = zc["truth_norm"][:, :, CH]; gc = zc["gen_norm"][:, :, :, CH]; oc = zc["mask"] > 0.5
         crop = lambda a: np.stack([a[i][..., y:y + h, x:x + h] for i, (y, x) in enumerate(inner)])
         ocp = crop(oc)
