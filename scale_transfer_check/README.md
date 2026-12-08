@@ -623,6 +623,8 @@ as at large 20,000. The large expert has levelled off (changes of 0.00-0.03).
 **Small 29,000 with large 25,000 and 27,500 (2026-12-08).** Tide skill in sea level at sigma 1 / 2 / 5 /
 20: 0.22 / -0.31 / -1.15 / -2.20 (large 25,000) and 0.22 / -0.30 / -1.15 / -2.18 (large 27,500; job
 13482803); sea-level P 0.79 / 0.80 / 0.66 / 0.36; velocity unchanged. Plateau.
+The final large expert (29,500, `ckpt.pt` linked as `checkpoints/ckpt_step0029500.pt`; job 13483536)
+gives 0.22 / -0.30 / -1.14 / -2.19, identical within 0.01. Training of both experts is finished.
 
 ## Chained 24 h SBDA with the 2x fine-tuned experts (small 29,000, large 20,000; 2026-12-08)
 
