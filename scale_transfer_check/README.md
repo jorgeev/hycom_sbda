@@ -608,3 +608,10 @@ snapshots: `ft2x_progress.py` -> `ft2x_eval/fig_ft2x_progress.png`.
 0.83 / 0.79 / 0.80 / 0.68 / 0.39; tide skill in sea level 0.97 / 0.92 / 0.76 / 0.20 / -0.35 / -1.22 /
 -2.28 (target 0.97 / 0.87 / 0.72 / 0.17 / -0.24 / -0.90 / -2.19); velocity 1.00 / 0.99 / 0.98 / 0.93 /
 0.89 / 0.82 / 0.66. Sigma 1 is now above the target.
+
+**Final small expert (29,000; the end of training is in `ckpt.pt`, linked on RCC as
+`checkpoints/ckpt_step0029000.pt`) with large 20,000 (job 13480916, 28 min; 2026-12-07).** Sea-level P
+1.12 / 0.94 / 0.84 / 0.79 / 0.80 / 0.67 / 0.38; tide skill in sea level 0.97 / 0.92 / 0.76 / 0.21 /
+-0.33 / -1.16 / -2.26 (target 0.97 / 0.87 / 0.72 / 0.17 / -0.24 / -0.90 / -2.19); velocity 1.00 / 0.99 /
+0.98 / 0.93 / 0.89 / 0.82 / 0.67 (target 1.00 / 1.00 / 0.99 / 0.95 / 0.90 / 0.83 / 0.67).
+This pair runs the chained 24 h test (`chain2xft_{train,val}.spec`, jobs 13480911 / 13480912).
