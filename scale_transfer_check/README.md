@@ -669,3 +669,36 @@ Findings:
   poor (error 1.05, 0.02 recovered at 120-250 km); velocity power 0.33-0.50 of real; no semidiurnal
   skill in either method; near-inertial 0.17-0.21 against 0.25.
 - The fine-tuned ensemble is overconfident on val (sea-level spread / error 0.32-0.34, native 0.52).
+
+## Pilot + chained SBDA on the 2x grid (fine-tuned experts; 2026-12-17/18)
+
+The two-pass method of `sda/README_chain.md` ("the pilot") on the case, members, seed and pair of the
+run above (small 29,000, large 20,000): a blended run (`chain2x.slurm` stage `blend`,
+`sda.assimilate_video`, member batch 2 = 66 GB), then the chain with `--pilot` (member m takes its
+6 h mean temperature target from blended member m, error 0.05). Specs `chain2xft_pilot_{train,val}.spec`,
+jobs 13523929 / 13523930 on leep_q (3 GPUs, 4.5 h each: blend 132 min, chain 137-141 min). All 16
+sequences finished; two bf16 spikes on val (seq 2 and seq 4, window 5) redone in fp32. The control is
+the one of the plain 2x chain (linked). The smoke spec covers the blend pass only: the chain refuses a
+pilot that does not hold every sequence of the case. Output `aws_runs/runs/tide_nt_sda_2xft/`
+(blended) and `aws_runs/runs/tide_nt_sda_chain_2xft_pilot/`; analysis
+`aws_runs/analysis/chain2xft_pilot_2026-12-18/` (`summary_pilot/`, `summary_blend/`,
+`pilot_{tile,patch}/`, `compare_{tile,patch}/`).
+
+Temperature of the guided ensemble, prior-std units (2x patch / 2x tile; native pilot run in brackets):
+
+| | plain 2x chain | pilot + chain | blended 2x |
+|---|---|---|---|
+| error, train | 0.21 / 0.23 | 0.14 / 0.18 (0.16) | 0.14 / 0.18 |
+| error, val | 0.25 / 0.29 | 0.18 / 0.23 (0.17) | 0.18 / 0.23 |
+| spread / error, train | 0.32 / 0.33 | 0.88 / 0.85 (1.03) | 0.91 / 0.89 |
+| spread / error, val | 0.25 / 0.26 | 0.90 / 0.94 (1.06) | 0.94 / 0.97 |
+
+- The pilot fixes temperature on the 2x grid as it did on the native grid, and changes nothing else:
+  sea level, salinity and velocity errors move by 0.01 or less (val sea level 0.41 / 0.51, salinity
+  0.77 / 1.05, sea-level spread / error 0.29 / 0.33).
+- The blended 2x run has the blended defects: val sea-level error 0.59 / 0.67 and hourly sea-level
+  change 2.4-2.6 times real (chain 0.9).
+- Waves (`compare_tile`, pilot minus plain chain): no difference beyond 0.01 (24 h tide correlation of the
+  guided mean 0.58 / -0.03 train / val, tidal velocity 0.75 / 0.11, near-inertial 0.71 / 0.17).
+- The open problems of the 2x run on validation dates (tile sea level at 120-250 km 0.64 against native
+  0.84, tile salinity, overconfidence in sea level, no tide skill) are untouched.
